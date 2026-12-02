@@ -337,27 +337,24 @@ class MayaLegacyConvertor(ProductConvertorPlugin,
             return
 
         folder_entity = None
-        if folder_path and folder_path.startswith("/"):
-            folder_entity = ayon_api.get_folder_by_path(
-                project_name, folder_path
-            )
+        if folder_path:
+            if folder_path.startswith("/"):
+                folder_entity = ayon_api.get_folder_by_path(
+                    project_name, folder_path
+                )
             if folder_entity is None:
-                folder_name = asset_name or folder_path
-                if not folder_name:
-                    self.log.warning(
-                        f"Skipping legacy renderlayer instance '{instance_node}' "
-                        f"because folder '{folder_path or asset_name}' was not found "
-                        f"in project '{project_name}'"
-                    )
-                    return
+                folder_name = asset_name or folder_path.rsplit("/", 1)[-1]
                 folder_entity = ayon_api.get_folder_by_name(
                     project_name, folder_name
                 )
-        # Legacy instances that store their task should keep it; Avalon era
-        # instances did not store one and lived on the current task instead.
-        task_name = original_data.get("task") or data["task"]
-        task_entity = ayon_api.get_task_by_name(
-            project_name, folder_entity["id"], task_name
+
+        if folder_entity is None:
+            self.log.warning(
+                f"Skipping legacy renderlayer instance '{instance_node}' "
+                f"because folder '{folder_path or asset_name}' was not found "
+                f"in project '{project_name}'"
+            )
+            return
         )
 
         # An OpenPype era instance node is linked to its own render layer
