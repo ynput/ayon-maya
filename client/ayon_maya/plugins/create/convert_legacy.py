@@ -248,9 +248,12 @@ class MayaLegacyConvertor(ProductConvertorPlugin,
         # as the new style creator
         for instance_node in instance_nodes:
             try:
+                node_data = self.read_instance_node(instance_node)
+                node_data.update(data)
                 with lib.unlocked(instance_node):
-                    self.imprint_instance_node(instance_node,
-                                               data=data.copy())
+                    self.imprint_instance_node(
+                        instance_node, data=node_data
+                    )
             except RuntimeError as exc:
                 self.log.warning(
                     "Unable to convert legacy instance '%s': %s",
