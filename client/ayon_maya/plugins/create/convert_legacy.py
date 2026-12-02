@@ -420,6 +420,10 @@ class MayaLegacyConvertor(ProductConvertorPlugin,
 
             # Transfer the main attributes of the original instance
             layer_data = original_data.copy()
+            task_name = layer_data.get("task") or data["task"]
+            task_entity = ayon_api.get_task_by_name(
+                project_name, folder_entity["id"], task_name
+            )
             # Copy the creator attributes too so imprinting one layer
             # instance can't change them for the next layer.
             layer_data["creator_attributes"] = dict(
