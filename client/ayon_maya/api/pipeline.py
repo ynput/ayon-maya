@@ -174,7 +174,7 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         """
         return open_file_options(**options)
 
-    def new_workfile(self, new_workfile_context):
+    def create_new_workfile(self, new_workfile_context):
         return new_file()
 
     def save_workfile(self, filepath=None):
