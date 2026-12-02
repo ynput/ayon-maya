@@ -355,7 +355,6 @@ class MayaLegacyConvertor(ProductConvertorPlugin,
                 f"in project '{project_name}'"
             )
             return
-        )
 
         # An OpenPype era instance node is linked to its own render layer
         # through the `renderlayer` message attribute, while an Avalon era
