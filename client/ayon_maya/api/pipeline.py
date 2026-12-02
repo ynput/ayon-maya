@@ -80,6 +80,7 @@ _about_to_save = False
 
 class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
     name = "maya"
+    supports_new_workfile = True
 
     def __init__(self):
         super(MayaHost, self).__init__()
@@ -173,7 +174,7 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         """
         return open_file_options(**options)
 
-    def new_workfile(self):
+    def new_workfile(self, new_workfile_context):
         return new_file()
 
     def save_workfile(self, filepath=None):
