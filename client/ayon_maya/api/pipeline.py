@@ -143,7 +143,6 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         menu.install(project_settings)
         if HAS_TASK_IN_USE:
             install_task_in_use_notifier()
-            install_task_usage_tracker(self)
             # Maya does not call 'atexit' callbacks on exit
             register_event_callback(
                 "before.close", uninstall_task_usage_tracker
@@ -373,6 +372,11 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def on_init_end(self):
         self.app_launch_completed = True
+
+        # Workfile opened on launch is open at this point, the notice can
+        #   offer to save a new version of it
+        if HAS_TASK_IN_USE and not lib.IS_HEADLESS:
+            install_task_usage_tracker(self)
 
         # If we haven't opened a file on launch, then allow to trigger
         # app launch template builder
