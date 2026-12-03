@@ -23,7 +23,6 @@ from ayon_core.host import (
 )
 from ayon_core.tools.utils import host_tools
 from ayon_core.tools.workfiles.lock_dialog import WorkfileLockDialog
-from ayon_core.tools.task_in_use import install_task_in_use_notifier
 from ayon_core.lib import (
     register_event_callback,
     emit_event
@@ -44,16 +43,25 @@ from ayon_core.pipeline import (
 )
 from ayon_core.pipeline.load import any_outdated_containers
 from ayon_core.pipeline.workfile import get_workdir
-from ayon_core.pipeline.workfile.task_usage import (
-    install_task_usage_tracker,
-    uninstall_task_usage_tracker,
-)
 from ayon_core.pipeline.workfile.lock_workfile import (
     create_workfile_lock,
     remove_workfile_lock,
     is_workfile_locked,
     is_workfile_lock_enabled
 )
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.pipeline.workfile.task_usage import (
+        install_task_usage_tracker,
+        uninstall_task_usage_tracker,
+    )
+    from ayon_core.tools.task_in_use import install_task_in_use_notifier
+    HAS_TASK_IN_USE = True
+except ImportError:
+    HAS_TASK_IN_USE = False
+
 from ayon_maya import MAYA_ROOT_DIR
 from ayon_maya.lib import create_workspace_mel
 
@@ -133,10 +141,13 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         self._register_callbacks()
 
         menu.install(project_settings)
-        install_task_in_use_notifier()
-        install_task_usage_tracker(self)
-        # Maya does not call 'atexit' callbacks on exit
-        register_event_callback("before.close", uninstall_task_usage_tracker)
+        if HAS_TASK_IN_USE:
+            install_task_in_use_notifier()
+            install_task_usage_tracker(self)
+            # Maya does not call 'atexit' callbacks on exit
+            register_event_callback(
+                "before.close", uninstall_task_usage_tracker
+            )
 
         register_event_callback("save", on_save)
         register_event_callback("open", on_open)
