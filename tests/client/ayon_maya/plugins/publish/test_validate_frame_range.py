@@ -279,6 +279,12 @@ class TestValidateFrameRangeRepair(unittest.TestCase):
         self.assertFalse(
             cmds.attributeQuery("frameStart", node="layoutMain", exists=True))
 
+    def test_repair_layout_node_named_differently_with_nested_review(self):
+        layout = self.create_nested_review("layoutRenamed")
+
+        validate_frame_range.ValidateFrameRange.repair(layout)
+        self.assert_frame_range_repaired("reviewMain")
+
 
 def run():
     """Run the tests and return whether they all passed."""
