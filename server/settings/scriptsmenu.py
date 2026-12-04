@@ -9,7 +9,7 @@ class ScriptsmenuSubmodel(BaseSettingsModel):
     """Item Definition"""
     _isGroup = True
     type: str = SettingsField(title="Type")
-    command: str = SettingsField(title="Command")
+    command: str = SettingsField(title="Command", widget="textarea")
     sourcetype: str = SettingsField(title="Source Type")
     title: str = SettingsField(title="Title")
     tooltip: str = SettingsField(title="Tooltip")
