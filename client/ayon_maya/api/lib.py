@@ -2009,10 +2009,16 @@ def get_representation_path_by_project(project_name, repre_entity):
 
 
 # region LOOKDEV
-def list_looks(project_name, folder_id):
-    """Return all look products for the given folder.
+def list_looks(project_name, folder_ids):
+    """Return the look products of the folders that can be assigned in Maya.
 
-    This assumes all look products start with "look*" in their names.
+    Only products whose last version has both the `ma` look file and the
+    `json` shader relationships are returned, as used by
+    `assign_look_by_version`. Looks published by other hosts are skipped.
+
+    Args:
+        project_name (str): Project name.
+        folder_ids (Iterable[str]): Folder ids.
 
     Returns:
         list[dict[str, Any]]: List of look products.
@@ -2020,9 +2026,37 @@ def list_looks(project_name, folder_id):
     """
     # TODO this should filter by 'product_base_types'
     # - can be used only with server version >= 1.14.0
-    return list(ayon_api.get_products(
-        project_name, folder_ids=[folder_id], product_types={"look"}
+    products = list(ayon_api.get_products(
+        project_name, folder_ids=folder_ids, product_types={"look"}
     ))
+    if not products:
+        return []
+
+    last_versions = ayon_api.get_last_versions(
+        project_name, {product["id"] for product in products}, fields={"id"}
+    )
+    repre_names_by_version_id = defaultdict(set)
+    for repre in ayon_api.get_representations(
+        project_name,
+        representation_names={"ma", "json"},
+        version_ids={
+            version["id"]
+            for version in last_versions.values()
+            if version
+        },
+        fields={"name", "versionId"},
+    ):
+        repre_names_by_version_id[repre["versionId"]].add(repre["name"])
+
+    output = []
+    for product in products:
+        version = last_versions[product["id"]]
+        if (
+            version
+            and repre_names_by_version_id[version["id"]] == {"ma", "json"}
+        ):
+            output.append(product)
+    return output
 
 
 def assign_look_by_version(nodes, version_id):
