@@ -311,7 +311,16 @@ class ArnoldSettingsModel(BaseSettingsModel):
     image_format: str = SettingsField(
         enum_resolver=arnold_image_format_enum, title="Output Image Format")
     multilayer_exr: bool = SettingsField(title="Multilayer (exr)")
-    tiled: bool = SettingsField(title="Tiled (tif, exr)")
+    tiled: bool = SettingsField(
+        title="Tiled EXR",
+        description=(
+            "Write tiled EXRs instead of scanline EXRs. Tiled EXRs help to "
+            "read parts of very large images; compositing apps like Nuke "
+            "read scanline EXRs faster. Render instances can convert tiled "
+            "EXRs to scanline on farm publish with 'Convert EXR To "
+            "Scanline'."
+        )
+    )
     aov_list: list[str] = SettingsField(
         default_factory=list,
         enum_resolver=arnold_aov_list_enum,
