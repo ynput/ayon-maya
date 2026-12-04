@@ -120,7 +120,10 @@ class ValidateFrameRange(plugin.MayaInstancePlugin,
             cls.repair_renderlayer(instance)
             return
 
-        node = instance.data["name"]
+        # A product with a nested review takes its frame range from the review
+        node = instance.data.get(
+            "review_instance_node", instance.data["instance_node"]
+        )
         context = instance.context
 
         frame_start_handle = int(context.data.get("frameStartHandle"))

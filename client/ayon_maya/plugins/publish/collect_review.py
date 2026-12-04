@@ -78,6 +78,7 @@ class CollectReview(plugin.MayaInstancePlugin):
             else:
                 data['families'] = review_families
 
+            data["review_instance_node"] = instance.data["instance_node"]
             data["cameras"] = cameras
             data['review_camera'] = camera
             data['frameStartFtrack'] = instance.data["frameStartHandle"]
