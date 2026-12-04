@@ -6,7 +6,6 @@ import ayon_api
 from qtpy import QtWidgets, QtCore
 
 from ayon_core import style
-from ayon_core.pipeline import get_current_project_name
 from ayon_core.tools.utils.lib import qt_app_context
 from ayon_maya.api.lib import (
     assign_look_by_version,
@@ -216,7 +215,6 @@ class MayaLookAssignerWindow(QtWidgets.QWidget):
         selection = self.assign_selected.isChecked()
         asset_nodes = self.asset_outliner.get_nodes(selection=selection)
 
-        project_name = get_current_project_name()
         start = time.time()
         for i, (asset, item) in enumerate(asset_nodes.items()):
 
@@ -240,6 +238,7 @@ class MayaLookAssignerWindow(QtWidgets.QWidget):
                 continue
 
             # Get the latest version of this asset's look product
+            project_name = item["project_name"]
             version_entity = ayon_api.get_last_version_by_product_id(
                 project_name, assign_look["id"], fields={"id"}
             )
@@ -257,7 +256,9 @@ class MayaLookAssignerWindow(QtWidgets.QWidget):
 
                 for vp in vray_proxies:
                     if vp in nodes:
-                        vrayproxy_assign_look(vp, product_name)
+                        vrayproxy_assign_look(
+                            vp, product_name, project_name=project_name
+                        )
 
                 nodes = list(set(nodes).difference(vray_proxies))
             else:
@@ -283,7 +284,10 @@ class MayaLookAssignerWindow(QtWidgets.QWidget):
                     )
                     for standin in arnold_standins:
                         arnold_standin.assign_look_by_version(
-                            standin, version_id=version_entity["id"])
+                            standin,
+                            version_id=version_entity["id"],
+                            project_name=project_name,
+                        )
 
                 nodes = list(set(nodes).difference(arnold_standins))
             else:
@@ -295,7 +299,9 @@ class MayaLookAssignerWindow(QtWidgets.QWidget):
             # Assign look
             if nodes:
                 assign_look_by_version(
-                    nodes, version_id=version_entity["id"]
+                    nodes,
+                    version_id=version_entity["id"],
+                    project_name=project_name,
                 )
 
         end = time.time()
