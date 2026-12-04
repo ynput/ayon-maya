@@ -53,13 +53,16 @@ from ayon_core.pipeline.workfile.lock_workfile import (
 #   with task in-use notification (ynput/ayon-core#2160). Until then the
 #   addon also works with older ayon-core versions.
 try:
+    from ayon_core.host import ITaskInUseHost
     from ayon_core.pipeline.workfile.task_usage import (
         install_task_usage_tracker,
         uninstall_task_usage_tracker,
     )
-    from ayon_core.tools.task_in_use import install_task_in_use_notifier
     HAS_TASK_IN_USE = True
 except ImportError:
+    class ITaskInUseHost:
+        """Interface is not available in older ayon-core versions."""
+
     HAS_TASK_IN_USE = False
 
 from ayon_maya import MAYA_ROOT_DIR
@@ -90,7 +93,9 @@ AVALON_CONTAINERS = ":AVALON_CONTAINERS"
 _about_to_save = False
 
 
-class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
+class MayaHost(
+    HostBase, IWorkfileHost, ILoadHost, IPublishHost, ITaskInUseHost
+):
     name = "maya"
 
     def __init__(self):
@@ -142,7 +147,6 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
         menu.install(project_settings)
         if HAS_TASK_IN_USE:
-            install_task_in_use_notifier()
             # Maya does not call 'atexit' callbacks on exit
             register_event_callback(
                 "before.close", uninstall_task_usage_tracker
