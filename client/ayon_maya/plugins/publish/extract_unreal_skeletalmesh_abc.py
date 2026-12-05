@@ -3,7 +3,11 @@
 import os
 
 from ayon_maya.api.alembic import extract_alembic
-from ayon_maya.api.lib import maintained_selection, suspended_refresh
+from ayon_maya.api.lib import (
+    get_highest_in_hierarchy,
+    maintained_selection,
+    suspended_refresh,
+)
 from ayon_core.pipeline.publish import OptionalPyblishPluginMixin
 from ayon_maya.api import plugin
 from maya import cmds  # noqa
@@ -74,8 +78,9 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
         if not instance.data.get("includeParentHierarchy", True):
             # Set the root nodes if we don't want to include parents
             # The roots are to be considered the ones that are the actual
-            # direct members of the set
-            options["root"] = instance.data.get("setMembers")
+            # direct members of the geometry and joints sets
+            options["root"] = get_highest_in_hierarchy(
+                instance.data["geometry"] + instance.data["joints"])
 
         with suspended_refresh(suspend=instance.data.get("refresh", False)):
             with maintained_selection():
