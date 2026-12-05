@@ -65,8 +65,10 @@ class CollectReview(plugin.MayaInstancePlugin):
             )
 
             # Find the relevant publishing instance in the current context
-            reviewable_inst = next(inst for inst in context
-                                   if inst.name == reviewable_product)
+            reviewable_inst = next(
+                inst for inst in context
+                if inst.data.get("instance_node") == reviewable_product
+            )
             data = reviewable_inst.data
 
             self.log.debug(
@@ -78,6 +80,7 @@ class CollectReview(plugin.MayaInstancePlugin):
             else:
                 data['families'] = review_families
 
+            data["review_instance_node"] = instance.data["instance_node"]
             data["cameras"] = cameras
             data['review_camera'] = camera
             data['frameStartFtrack'] = instance.data["frameStartHandle"]
