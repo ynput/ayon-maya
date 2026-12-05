@@ -1,3 +1,5 @@
+import os
+
 from ayon_maya.api.lib import (
     get_container_members,
     namespaced,
@@ -137,10 +139,11 @@ class ImagePlaneLoader(plugin.Loader):
             pass
 
         # Create image plane
+        path = self.filepath_from_context(context)
         with namespaced(namespace):
             # Create inside the namespace
             image_plane_transform, image_plane_shape = cmds.imagePlane(
-                fileName=self.filepath_from_context(context),
+                fileName=path,
                 camera=camera
             )
 
@@ -169,9 +172,7 @@ class ImagePlaneLoader(plugin.Loader):
             plug = "{}.{}".format(image_plane_shape, attr)
             cmds.setAttr(plug, value)
 
-        movie_representations = {"mov", "preview"}
-        if context["representation"]["name"] in movie_representations:
-            cmds.setAttr(image_plane_shape + ".type", 2)
+        self._set_type(image_plane_shape, path)
 
         # Ask user whether to use sequence or still image.
         if context["representation"]["name"] == "exr":
@@ -222,6 +223,7 @@ class ImagePlaneLoader(plugin.Loader):
         cmds.setAttr("{}.imageName".format(image_plane_shape),
                      path,
                      type="string")
+        self._set_type(image_plane_shape, path)
         for key, value in [
             ("representation", repre_entity["id"]),
             ("project_name", context["project"]["name"]),
@@ -249,6 +251,11 @@ class ImagePlaneLoader(plugin.Loader):
         ):
             plug = "{}.{}".format(image_plane_shape, attr)
             cmds.setAttr(plug, value)
+
+    def _set_type(self, image_plane_shape, path):
+        """Set the image plane to show a movie or an image (sequence)."""
+        is_movie = os.path.splitext(path)[1].lower() in {".mov", ".mp4"}
+        cmds.setAttr("{}.type".format(image_plane_shape), 2 if is_movie else 0)
 
     def switch(self, container, context):
         self.update(container, context)
