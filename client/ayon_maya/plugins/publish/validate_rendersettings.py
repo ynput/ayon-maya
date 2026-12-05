@@ -133,6 +133,7 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         renderer = instance.data['renderer']
         layer = instance.data["renderlayer"]
         cameras = instance.data.get("cameras", [])
+        aov_separator = cls.get_aov_separator(instance)
 
         # Prefix attribute can return None when a value was never set
         prefix = lib.get_attr_in_layer(cls.ImagePrefixes[renderer],
@@ -178,13 +179,13 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
 
             scene_sep = cmds.getAttr(
                 "{}.fileNameRenderElementSeparator".format(node))
-            if scene_sep != instance.data.get("aovSeparator", "_"):
+            if scene_sep != aov_separator:
                 cls.log.error("AOV separator is not set correctly.")
                 invalid = True
 
         if renderer == "redshift":
             redshift_AOV_prefix = cls.redshift_AOV_prefix.replace(
-                "{aov_separator}", instance.data.get("aovSeparator", "_")
+                "{aov_separator}", aov_separator
             )
             if re.search(cls.R_AOV_TOKEN, prefix):
                 invalid = True
@@ -255,7 +256,7 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
                               "token".format(prefix))
 
         default_prefix = default_prefix.replace(
-            "{aov_separator}", instance.data.get("aovSeparator", "_"))
+            "{aov_separator}", aov_separator)
         if prefix.lower() != default_prefix.lower():
             cls.log.warning("warning: prefix differs from "
                             "recommended {}".format(
@@ -367,14 +368,28 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         return result
 
     @classmethod
+    def get_aov_separator(cls, instance):
+        """Return the AOV separator from the render settings.
+
+        The collected `aovSeparator` is the one the scene renders with, so
+        the scene is validated against the render settings instead.
+        """
+        render_settings = (
+            instance.context.data["project_settings"]["maya"]
+            ["render_settings"]
+        )
+        return cls._aov_chars[render_settings["aov_separator"]]
+
+    @classmethod
     def repair(cls, instance):
         renderer = instance.data['renderer']
         layer_node = instance.data['setMembers']
+        aov_separator = cls.get_aov_separator(instance)
         redshift_AOV_prefix = cls.redshift_AOV_prefix.replace(
-            "{aov_separator}", instance.data.get("aovSeparator", "_")
+            "{aov_separator}", aov_separator
         )
         default_prefix = cls.ImagePrefixTokens[renderer].replace(
-            "{aov_separator}", instance.data.get("aovSeparator", "_")
+            "{aov_separator}", aov_separator
         )
 
         for data in cls.get_nodes(instance, renderer):
@@ -424,10 +439,10 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
                     node = vray_settings[0]
 
                 cmds.optionMenuGrp("vrayRenderElementSeparator",
-                                   v=instance.data.get("aovSeparator", "_"))
+                                   v=aov_separator)
                 cmds.setAttr(
                     "{}.fileNameRenderElementSeparator".format(node),
-                    instance.data.get("aovSeparator", "_"),
+                    aov_separator,
                     type="string"
                 )
 
