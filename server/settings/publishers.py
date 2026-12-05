@@ -1187,6 +1187,10 @@ class PublishersModel(BaseSettingsModel):
         title="Validate Rig Contents",
         section="Rig",
     )
+    ValidateRigOutSetHasMembers: BasicValidateModel = SettingsField(
+        default_factory=BasicValidateModel,
+        title="Validate Rig Out Set Has Members",
+    )
     ValidateRigJointsHidden: BasicValidateModel = SettingsField(
         default_factory=BasicValidateModel,
         title="Validate Rig Joints Hidden",
@@ -1853,6 +1857,11 @@ DEFAULT_PUBLISH_SETTINGS = {
     },
     "ValidateRigContents": {
         "enabled": False,
+        "optional": True,
+        "active": True
+    },
+    "ValidateRigOutSetHasMembers": {
+        "enabled": True,
         "optional": True,
         "active": True
     },
