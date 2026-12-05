@@ -116,7 +116,7 @@ class ViewportOptionsSetting(BaseSettingsModel):
         1024, title="Texture Clamp Resolution"
     )
     renderDepthOfField: bool = SettingsField(
-        True, title="Depth of Field", section="Depth of Field"
+        False, title="Depth of Field", section="Depth of Field"
     )
     shadows: bool = SettingsField(True, title="Display Shadows")
     twoSidedLighting: bool = SettingsField(True, title="Two Sided Lighting")
