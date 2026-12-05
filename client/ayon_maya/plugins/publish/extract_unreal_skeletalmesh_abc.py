@@ -81,8 +81,8 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             with maintained_selection():
                 cmds.select(nodes, noExpand=True)
                 extract_alembic(file=path,
-                                # startFrame=start,
-                                # endFrame=end,
+                                startFrame=float(instance.data["frameStart"]),
+                                endFrame=float(instance.data["frameEnd"]),
                                 **options)
 
         if "representations" not in instance.data:
