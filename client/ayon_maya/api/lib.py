@@ -161,6 +161,9 @@ def suspended_refresh(suspend=True):
 def maintained_selection():
     """Maintain selection during context
 
+    The Select tool is active during the context, so selections made in it
+    are not filtered by the user's current tool, e.g. Insert Edge Loop.
+
     Example:
         >>> scene = cmds.file(new=True, force=True)
         >>> node = cmds.createNode("transform", name="Test")
@@ -173,15 +176,16 @@ def maintained_selection():
     """
 
     previous_selection = cmds.ls(selection=True, long=True)
-    try:
-        yield
-    finally:
-        if previous_selection:
-            cmds.select(previous_selection,
-                        replace=True,
-                        noExpand=True)
-        else:
-            cmds.select(clear=True)
+    with tool("selectSuperContext"):
+        try:
+            yield
+        finally:
+            if previous_selection:
+                cmds.select(previous_selection,
+                            replace=True,
+                            noExpand=True)
+            else:
+                cmds.select(clear=True)
 
 
 def reload_all_udim_tile_previews():
@@ -1268,7 +1272,13 @@ def maintained_selection_api():
 def tool(context):
     """Set a tool context during the context manager.
 
+    Does nothing in batch mode, which has no tool contexts.
+
     """
+    if IS_HEADLESS:
+        yield
+        return
+
     original = cmds.currentCtx()
     try:
         cmds.setToolTo(context)
