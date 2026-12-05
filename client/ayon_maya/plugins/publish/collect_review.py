@@ -100,6 +100,7 @@ class CollectReview(plugin.MayaInstancePlugin):
             data["panZoom"] = instance.data.get("panZoom", False)
             data["panel"] = instance.data["panel"]
             data["displayLights"] = display_lights
+            data["transparency"] = instance.data["transparency"]
             data["burninDataMembers"] = burninDataMembers
 
             for key, value in instance.data["publish_attributes"].items():
