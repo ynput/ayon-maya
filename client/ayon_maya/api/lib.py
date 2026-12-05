@@ -27,8 +27,6 @@ from ayon_core.pipeline import (
     get_current_project_name,
     get_current_folder_path,
     discover_loader_plugins,
-    loaders_from_representation,
-    load_container,
     registered_host,
     AVALON_CONTAINER_ID,
     AVALON_INSTANCE_ID,
@@ -36,7 +34,12 @@ from ayon_core.pipeline import (
     AYON_CONTAINER_ID,
     Anatomy,
 )
-from ayon_core.pipeline.load import get_representation_path_with_anatomy
+from ayon_core.pipeline.load import (
+    get_representation_context,
+    get_representation_path_with_anatomy,
+    loaders_from_repre_context,
+    load_with_repre_context,
+)
 from ayon_core.lib import NumberDef
 from ayon_core.pipeline.context_tools import get_current_task_entity
 from ayon_core.pipeline.create import CreateContext
@@ -2025,20 +2028,23 @@ def list_looks(project_name, folder_id):
     ))
 
 
-def assign_look_by_version(nodes, version_id):
+def assign_look_by_version(nodes, version_id, project_name=None):
     """Assign nodes a specific published look version by id.
 
     This assumes the nodes correspond with the asset.
 
     Args:
         nodes(list): nodes to assign look to
-        version_id (bson.ObjectId): database id of the version
+        version_id (str): Id of the look version.
+        project_name (Optional[str]): Project the look version belongs to.
+            Defaults to the current project.
 
     Returns:
         None
     """
 
-    project_name = get_current_project_name()
+    if project_name is None:
+        project_name = get_current_project_name()
 
     # Get representations of shader file and relationships
     representations = list(ayon_api.get_representations(
@@ -2064,15 +2070,18 @@ def assign_look_by_version(nodes, version_id):
         log.info("Using look for the first time ..")
 
         # Load file
+        repre_context = get_representation_context(
+            project_name, look_representation
+        )
         _loaders = discover_loader_plugins()
-        loaders = loaders_from_representation(_loaders, representation_id)
+        loaders = loaders_from_repre_context(_loaders, repre_context)
         Loader = next((i for i in loaders if i.__name__ == "LookLoader"), None)
         if Loader is None:
             raise RuntimeError("Could not find LookLoader, this is a bug")
 
         # Reference the look file
         with maintained_selection():
-            container_node = load_container(Loader, look_representation)
+            container_node = load_with_repre_context(Loader, repre_context)
 
     # Get container members
     shader_nodes = get_container_members(container_node)

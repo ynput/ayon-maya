@@ -1,8 +1,11 @@
 import logging
 from collections import defaultdict
 
+import ayon_api
 from qtpy import QtWidgets, QtCore
 
+from ayon_core.pipeline import get_current_project_name
+from ayon_core.style import get_objected_colors
 from ayon_core.tools.utils.lib import (
     preserve_expanded_rows,
     preserve_selection,
@@ -19,6 +22,38 @@ from .views import View
 from maya import cmds
 
 
+class SeparatorItemDelegate(QtWidgets.QStyledItemDelegate):
+    """Draw separators of a combobox as a line.
+
+    The default combobox delegate draws them 1px high, which is invisible
+    with the AYON stylesheet.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._color = get_objected_colors("bg-menu-separator").get_qcolor()
+
+    @staticmethod
+    def _is_separator(index):
+        return index.data(QtCore.Qt.AccessibleDescriptionRole) == "separator"
+
+    def sizeHint(self, option, index):
+        if self._is_separator(index):
+            return QtCore.QSize(0, 9)
+        return super().sizeHint(option, index)
+
+    def paint(self, painter, option, index):
+        if not self._is_separator(index):
+            super().paint(painter, option, index)
+            return
+        rect = option.rect
+        y = rect.center().y()
+        painter.save()
+        painter.setPen(self._color)
+        painter.drawLine(rect.left() + 4, y, rect.right() - 4, y)
+        painter.restore()
+
+
 class AssetOutliner(QtWidgets.QWidget):
     refreshed = QtCore.Signal()
     selection_changed = QtCore.Signal()
@@ -29,6 +64,19 @@ class AssetOutliner(QtWidgets.QWidget):
         title = QtWidgets.QLabel("Assets", self)
         title.setAlignment(QtCore.Qt.AlignCenter)
         title.setStyleSheet("font-weight: bold; font-size: 12px")
+
+        project_label = QtWidgets.QLabel("Project:", self)
+        project_combobox = QtWidgets.QComboBox(self)
+        project_combobox.setItemDelegate(
+            SeparatorItemDelegate(project_combobox)
+        )
+        project_combobox.setToolTip(
+            "Project to find the folders and looks of the nodes in.\n"
+            "Projects above the separator are loaded in the scene."
+        )
+        project_layout = QtWidgets.QHBoxLayout()
+        project_layout.addWidget(project_label)
+        project_layout.addWidget(project_combobox, 1)
 
         model = AssetModel()
         view = View(self)
@@ -47,11 +95,15 @@ class AssetOutliner(QtWidgets.QWidget):
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(title)
+        layout.addLayout(project_layout)
         layout.addWidget(from_all_asset_btn)
         layout.addWidget(from_selection_btn)
         layout.addWidget(view)
 
+        self._fill_projects(project_combobox)
+
         # Build connections
+        project_combobox.currentIndexChanged.connect(self._on_project_changed)
         from_selection_btn.clicked.connect(self.get_selected_assets)
         from_all_asset_btn.clicked.connect(self.get_all_assets)
 
@@ -60,8 +112,40 @@ class AssetOutliner(QtWidgets.QWidget):
 
         self.view = view
         self.model = model
+        self._project_combobox = project_combobox
 
         self.log = logging.getLogger(__name__)
+
+    @staticmethod
+    def _fill_projects(combobox):
+        """List projects loaded in the scene above a separator.
+
+        The current project is listed first in its group and selected.
+        """
+        current_project_name = get_current_project_name()
+        scene_project_names = commands.get_scene_project_names()
+        project_names = set(ayon_api.get_project_names())
+        project_names.add(current_project_name)
+
+        def sort_key(project_name):
+            return project_name != current_project_name, project_name.lower()
+
+        scene_project_names = sorted(scene_project_names, key=sort_key)
+        other_project_names = sorted(
+            project_names.difference(scene_project_names), key=sort_key
+        )
+        combobox.addItems(scene_project_names)
+        if scene_project_names and other_project_names:
+            combobox.insertSeparator(combobox.count())
+        combobox.addItems(other_project_names)
+        combobox.setCurrentText(current_project_name)
+
+    def _on_project_changed(self):
+        self.clear()
+
+    def get_project_name(self):
+        """Return project to find the folders and looks in."""
+        return self._project_combobox.currentText()
 
     def clear(self):
         self.model.clear()
@@ -94,7 +178,9 @@ class AssetOutliner(QtWidgets.QWidget):
             with preserve_selection(self.view):
                 self.clear()
                 nodes = commands.get_all_asset_nodes()
-                items = commands.create_items_from_nodes(nodes)
+                items = commands.create_items_from_nodes(
+                    nodes, self.get_project_name()
+                )
                 self.add_items(items)
                 return len(items) > 0
 
@@ -105,7 +191,9 @@ class AssetOutliner(QtWidgets.QWidget):
             with preserve_selection(self.view):
                 self.clear()
                 nodes = commands.get_selected_nodes()
-                items = commands.create_items_from_nodes(nodes)
+                items = commands.create_items_from_nodes(
+                    nodes, self.get_project_name()
+                )
                 self.add_items(items)
 
     def get_nodes(self, selection=False):
