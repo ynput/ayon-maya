@@ -50,6 +50,10 @@ def open_file(filepath):
     return cmds.file(filepath, open=True, force=True, **_open_file_options)
 
 
+def new_file():
+    return cmds.file(new=True, force=True)
+
+
 def current_file():
 
     current_filepath = cmds.file(query=True, sceneName=True)
