@@ -12,7 +12,7 @@ class ValidateReview(plugin.MayaInstancePlugin):
     families = ["review.playblast"]
 
     def process(self, instance):
-        cameras = instance.data["cameras"]
+        cameras = instance.data["review_cameras"]
 
         # validate required settings
         if len(cameras) == 0:
