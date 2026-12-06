@@ -3630,13 +3630,14 @@ def set_colorspace(project_settings=None):
 
     is_ocio_set = bool(os.environ.get("OCIO"))
     if not is_ocio_set:
-        # Set the Maya 2022+ default OCIO v2 config file path
-        log.info("Setting default Maya OCIO v2 config")
-        # Note: Setting "" as value also sets this default however
+        # Set one of Maya's built-in OCIO config file paths
+        ocio_config = imageio["workfile"]["ocio_config"]
+        log.info("Setting Maya built-in OCIO config: %s", ocio_config)
+        # Note: Setting "" as value also sets the default config however
         # introduces a bug where launching a file on startup will prompt
         # to save the empty scene before it, so we set using the path.
-        # This value has been the same for 2022, 2023 and 2024.
-        path = "<MAYA_RESOURCES>/OCIO-configs/Maya2022-default/config.ocio"
+        path = "<MAYA_RESOURCES>/OCIO-configs/{}/config.ocio".format(
+            ocio_config)
         cmds.colorManagementPrefs(edit=True, configFilePath=path)
 
     # set rendering space and view transform
