@@ -887,7 +887,7 @@ class PublishersModel(BaseSettingsModel):
     )
     CollectFbxCamera: CollectFbxCameraModel = SettingsField(
         default_factory=CollectFbxCameraModel,
-        title="Collect Camera for FBX export",
+        title="Collect Camera and Matchmove for FBX export",
     )
     CollectFbxModel: BasicValidateModel = SettingsField(
         default_factory=BasicValidateModel,

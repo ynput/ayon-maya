@@ -14,11 +14,11 @@ from maya import cmds  # noqa
 
 class CollectFbxCamera(plugin.MayaInstancePlugin,
                        OptionalPyblishPluginMixin):
-    """Collect Camera for FBX export."""
+    """Collect cameras and matchmoves for FBX export."""
 
     order = pyblish.api.CollectorOrder + 0.2
     label = "Collect Camera for FBX export"
-    families = ["camera"]
+    families = ["camera", "matchmove"]
     optional = False
     input_connections = True
     up_axis = "y"
