@@ -2692,7 +2692,8 @@ def get_frame_range(
     Args:
         include_animation_range (bool, optional): Whether to include
             `animationStart` and `animationEnd` keys to define the outer
-            range of the timeline. It is excluded by default.
+            range of the timeline, and `renderStart` and `renderEnd` keys
+            to define the render range. They are excluded by default.
         task_entity (dict, optional): Task entity to use.
             If not provided, the current task entity is used.
             This is mostly used for optimization purposes.
@@ -2735,8 +2736,9 @@ def get_frame_range(
         "handleEnd": handle_end
     }
     if include_animation_range:
-        # The animation range values are only included to define whether
-        # the Maya time slider should include the handles or not.
+        # The animation and render range values are only included to define
+        # whether the Maya time slider and render range should include the
+        # handles or not.
         # Some usages of this function use the full dictionary to define
         # instance attributes for which we want to exclude the animation
         # keys. That is why these are excluded by default.
@@ -2748,20 +2750,29 @@ def get_frame_range(
 
         include_handles_settings = project_settings["maya"]["include_handles"]
 
-        animation_start = frame_start
-        animation_end = frame_end
+        animation_start = render_start = frame_start
+        animation_end = render_end = frame_end
 
         include_handles = include_handles_settings["include_handles_default"]
+        include_handles_render = include_handles_settings[
+            "include_handles_render_default"
+        ]
         for item in include_handles_settings["per_task_type"]:
             if task_type in item["task_type"]:
                 include_handles = item["include_handles"]
+                include_handles_render = item["include_handles_render"]
                 break
         if include_handles:
             animation_start -= int(handle_start)
             animation_end += int(handle_end)
+        if include_handles_render:
+            render_start -= int(handle_start)
+            render_end += int(handle_end)
 
         frame_range["animationStart"] = animation_start
         frame_range["animationEnd"] = animation_end
+        frame_range["renderStart"] = render_start
+        frame_range["renderEnd"] = render_end
 
     return frame_range
 
@@ -2805,21 +2816,23 @@ def reset_frame_range(
 
     frame_start = frame_range["frameStart"]
     frame_end = frame_range["frameEnd"]
-    animation_start = frame_range["animationStart"]
-    animation_end = frame_range["animationEnd"]
 
     if playback:
         cmds.playbackOptions(
             minTime=frame_start,
             maxTime=frame_end,
-            animationStartTime=animation_start,
-            animationEndTime=animation_end
+            animationStartTime=frame_range["animationStart"],
+            animationEndTime=frame_range["animationEnd"]
         )
         cmds.currentTime(frame_start)
 
     if render:
-        cmds.setAttr("defaultRenderGlobals.startFrame", animation_start)
-        cmds.setAttr("defaultRenderGlobals.endFrame", animation_end)
+        cmds.setAttr(
+            "defaultRenderGlobals.startFrame", frame_range["renderStart"]
+        )
+        cmds.setAttr(
+            "defaultRenderGlobals.endFrame", frame_range["renderEnd"]
+        )
 
 
 def reset_scene_resolution(task_entity=None):

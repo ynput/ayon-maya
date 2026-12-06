@@ -1,0 +1,70 @@
+"""Tests for Maya server settings overrides conversion.
+
+Plain Python, no AYON server or Maya needed:
+
+    python tests/server/settings/test_conversion.py
+
+"""
+import copy
+import importlib.util
+import os
+import sys
+import unittest
+
+REPO_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+CONVERSION_PATH = os.path.join(
+    REPO_ROOT, "server", "settings", "conversion.py")
+
+_spec = importlib.util.spec_from_file_location(
+    "_test_settings_conversion", CONVERSION_PATH)
+conversion = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(conversion)
+
+
+class TestIncludeHandlesRenderConversion(unittest.TestCase):
+
+    def test_old_values_seed_render_values(self):
+        overrides = {
+            "include_handles": {
+                "include_handles_default": True,
+                "per_task_type": [
+                    {"task_type": ["Animation"], "include_handles": False},
+                    {"task_type": ["Layout"], "include_handles": True},
+                ],
+            }
+        }
+        result = conversion.convert_settings_overrides("0.6.16", overrides)
+        include_handles = result["include_handles"]
+        self.assertIs(include_handles["include_handles_render_default"], True)
+        self.assertEqual(
+            [item["include_handles_render"]
+             for item in include_handles["per_task_type"]],
+            [False, True],
+        )
+
+    def test_new_values_are_kept(self):
+        overrides = {
+            "include_handles": {
+                "include_handles_default": True,
+                "include_handles_render_default": False,
+                "per_task_type": [{
+                    "task_type": ["Animation"],
+                    "include_handles": False,
+                    "include_handles_render": True,
+                }],
+            }
+        }
+        expected = copy.deepcopy(overrides)
+        result = conversion.convert_settings_overrides("0.6.17", overrides)
+        self.assertEqual(result, expected)
+
+    def test_without_include_handles_overrides(self):
+        result = conversion.convert_settings_overrides(
+            "0.6.16", {"dirmap": {"enabled": True}})
+        self.assertEqual(result, {"dirmap": {"enabled": True}})
+
+
+if __name__ == "__main__":
+    result = unittest.main(exit=False, verbosity=2).result
+    sys.exit(0 if result.wasSuccessful() else 1)
