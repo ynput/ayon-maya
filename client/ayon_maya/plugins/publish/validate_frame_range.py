@@ -120,10 +120,7 @@ class ValidateFrameRange(plugin.MayaInstancePlugin,
             cls.repair_renderlayer(instance)
             return
 
-        # A product with a nested review takes its frame range from the review
-        node = instance.data.get(
-            "review_instance_node", instance.data["instance_node"]
-        )
+        node = cls.get_frame_range_node(instance)
         context = instance.context
 
         frame_start_handle = int(context.data.get("frameStartHandle"))
@@ -150,6 +147,24 @@ class ValidateFrameRange(plugin.MayaInstancePlugin,
             # Include end handle in frame end if no separate handleEnd
             # attribute exists on the node
             cmds.setAttr("{}.frameEnd".format(node), frame_end_handle)
+
+    @staticmethod
+    def get_frame_range_node(instance):
+        """Return the instance node that holds the frame range of the instance.
+
+        A product nested in an active review gets its frame range from the
+        review in `Collect Review Data`, so it is the review's instance node.
+        """
+        node = instance.data["instance_node"]
+        create_context = instance.context.data["create_context"]
+        for created_instance in create_context.instances:
+            if (
+                created_instance.product_base_type == "review"
+                and created_instance["active"]
+                and cmds.sets(node, isMember=created_instance["instance_node"])
+            ):
+                return created_instance["instance_node"]
+        return node
 
     @classmethod
     def repair_renderlayer(cls, instance):

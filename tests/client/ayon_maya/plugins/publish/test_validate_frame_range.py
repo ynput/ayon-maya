@@ -158,12 +158,21 @@ class Context(list):
         self.data = data
 
 
+class CreatedInstance(dict):
+    @property
+    def product_base_type(self):
+        return self["productBaseType"]
+
+
 class Instance:
+    """Publish instance, added with its created instance to the context."""
     def __init__(self, context, name, data):
         self.context = context
         self.name = name
         self.data = dict(data, name=name)
         context.append(self)
+        context.data["create_context"].instances.append(
+            CreatedInstance(self.data, active=True))
 
 
 class TestValidateFrameRangeRepair(unittest.TestCase):
@@ -177,7 +186,9 @@ class TestValidateFrameRangeRepair(unittest.TestCase):
 
     def setUp(self):
         cmds.file(new=True, force=True)
-        self.context = Context(dict(CONTEXT_DATA))
+        self.create_context = types.SimpleNamespace(instances=[])
+        self.context = Context(
+            dict(CONTEXT_DATA, create_context=self.create_context))
 
     def tearDown(self):
         cmds.file(new=True, force=True)
@@ -236,6 +247,9 @@ class TestValidateFrameRangeRepair(unittest.TestCase):
 
         collect_review.CollectReview().process(review)
         self.assertIn("review.playblast", layout.data["families"])
+        # Like `Remove Marked Instances`
+        self.assertTrue(review.data["remove"])
+        self.context.remove(review)
         return layout
 
     def assert_frame_range_repaired(self, node):
@@ -284,6 +298,22 @@ class TestValidateFrameRangeRepair(unittest.TestCase):
 
         validate_frame_range.ValidateFrameRange.repair(layout)
         self.assert_frame_range_repaired("reviewMain")
+
+    def test_repair_product_with_frame_range_in_inactive_review(self):
+        product_node = cmds.sets(empty=True, name="pointcacheMain")
+        self.add_wrong_frame_range(product_node)
+        product = Instance(self.context, "pointcacheMain", {
+            "instance_node": product_node,
+            "productBaseType": "pointcache",
+            "families": ["pointcache"],
+        })
+        review_node = self.create_review_node("reviewMain", [product_node])
+        self.create_context.instances.append(CreatedInstance(
+            instance_node=review_node, productBaseType="review", active=False))
+
+        validate_frame_range.ValidateFrameRange.repair(product)
+        self.assert_frame_range_repaired("pointcacheMain")
+        self.assertEqual(cmds.getAttr("reviewMain.frameStart"), 1)
 
 
 def run():
