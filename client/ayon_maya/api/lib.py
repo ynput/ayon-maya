@@ -21,6 +21,7 @@ from maya import cmds, mel
 from maya.api import OpenMaya
 
 import ayon_api
+from ayon_api.graphql import GraphQlQuery
 
 from ayon_core.settings import get_project_settings
 from ayon_core.pipeline import (
@@ -2021,40 +2022,55 @@ def list_looks(project_name, folder_ids):
         folder_ids (Iterable[str]): Folder ids.
 
     Returns:
-        list[dict[str, Any]]: List of look products.
+        list[dict[str, Any]]: Look products with `id`, `name` and
+            `folderId`.
 
     """
-    # TODO this should filter by 'product_base_types'
-    # - can be used only with server version >= 1.14.0
-    products = list(ayon_api.get_products(
-        project_name, folder_ids=folder_ids, product_types={"look"}
-    ))
-    if not products:
+    folder_ids = list(folder_ids)
+    if not folder_ids:
         return []
 
-    last_versions = ayon_api.get_last_versions(
-        project_name, {product["id"] for product in products}, fields={"id"}
-    )
-    repre_names_by_version_id = defaultdict(set)
-    for repre in ayon_api.get_representations(
-        project_name,
-        representation_names={"ma", "json"},
-        version_ids={
-            version["id"]
-            for version in last_versions.values()
-            if version
-        },
-        fields={"name", "versionId"},
-    ):
-        repre_names_by_version_id[repre["versionId"]].add(repre["name"])
+    query = GraphQlQuery("MayaLooksQuery")
+    project_name_var = query.add_variable("projectName", "String!")
+    folder_ids_var = query.add_variable("folderIds", "[String!]")
+    latest_only_var = query.add_variable("latestOnly", "Boolean")
+    query.set_variable_value("projectName", project_name)
+    query.set_variable_value("folderIds", folder_ids)
+    query.set_variable_value("latestOnly", True)
 
+    project_field = query.add_field("project")
+    project_field.set_filter("name", project_name_var)
+
+    # TODO this should filter by 'product_base_types'
+    # - can be used only with server version >= 1.14.0
+    products_field = project_field.add_field_with_edges("products")
+    products_field.set_filter("folderIds", folder_ids_var)
+    products_field.set_filter("productTypes", ["look"])
+    for field in ("id", "name", "folderId", "active"):
+        products_field.add_field(field)
+
+    versions_field = products_field.add_field_with_edges("versions")
+    versions_field.set_filter("latestOnly", latest_only_var)
+    versions_field.add_field("active")
+
+    repres_field = versions_field.add_field_with_edges("representations")
+    repres_field.set_filter("names", ["ma", "json"])
+    repres_field.add_field("name")
+    repres_field.add_field("active")
+
+    parsed_data = query.query(ayon_api.get_server_api_connection())
     output = []
-    for product in products:
-        version = last_versions[product["id"]]
-        if (
-            version
-            and repre_names_by_version_id[version["id"]] == {"ma", "json"}
-        ):
+    for product in parsed_data["project"]["products"]:
+        versions = product.pop("versions")
+        if not product.pop("active") or not versions:
+            continue
+        version = versions[0]
+        repre_names = {
+            repre["name"]
+            for repre in version["representations"]
+            if repre["active"]
+        }
+        if version["active"] and repre_names == {"ma", "json"}:
             output.append(product)
     return output
 
