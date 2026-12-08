@@ -33,9 +33,9 @@ class ImageIOFileRulesModel(BaseSettingsModel):
 
 class WorkfileImageIOModel(BaseSettingsModel):
     enabled: bool = SettingsField(True, title="Enabled")
-    renderSpace: str = SettingsField(title="Rendering Space")
-    displayName: str = SettingsField(title="Display")
-    viewName: str = SettingsField(title="View")
+    renderSpace: str = SettingsField("", title="Rendering Space")
+    displayName: str = SettingsField("", title="Display")
+    viewName: str = SettingsField("", title="View")
 
 
 class ImageIOSettings(BaseSettingsModel):
