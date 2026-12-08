@@ -16,10 +16,11 @@ class DirmapModel(BaseSettingsModel):
     # _layout = "expanded"
     _isGroup: bool = True
 
-    enabled: bool = SettingsField(title="enabled")
+    enabled: bool = SettingsField(False, title="enabled")
     # Use ${} placeholder instead of absolute value of a root in
     #   referenced filepaths.
     use_env_var_as_root: bool = SettingsField(
+        False,
         title="Use env var placeholder in referenced paths"
     )
     paths: DirmapPathsSubmodel = SettingsField(
