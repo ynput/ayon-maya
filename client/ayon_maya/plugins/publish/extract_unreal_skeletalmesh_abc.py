@@ -3,7 +3,11 @@
 import os
 
 from ayon_maya.api.alembic import extract_alembic
-from ayon_maya.api.lib import maintained_selection, suspended_refresh
+from ayon_maya.api.lib import (
+    get_all_children,
+    maintained_selection,
+    suspended_refresh,
+)
 from ayon_core.pipeline.publish import OptionalPyblishPluginMixin
 from ayon_maya.api import plugin
 from maya import cmds  # noqa
@@ -21,16 +25,9 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             return
         self.log.debug("Extracting pointcache..")
 
-        geo = cmds.listRelatives(
-            instance.data.get("geometry"),
-            allDescendents=True,
-            fullPath=True) or []
-        joints = cmds.listRelatives(
-            instance.data.get("joints"),
-            allDescendents=True,
-            fullPath=True) or []
-
-        nodes = geo + joints
+        nodes = list(get_all_children(
+            instance.data["geometry"] + instance.data["joints"],
+            ignore_intermediate_objects=True))
 
         attrs = instance.data.get("attr", "").split(";")
         attrs = [value for value in attrs if value.strip()]
