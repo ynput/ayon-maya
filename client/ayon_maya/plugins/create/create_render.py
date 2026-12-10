@@ -71,13 +71,16 @@ class CreateRender(plugin.RenderlayerCreator):
         if host_name is None:
             host_name = self.create_context.host_name
 
+        if product_type in (None, self.product_base_type):
+            product_type = "render"
+
         return get_product_name(
             project_name=project_name,
             folder_entity=folder_entity,
             task_entity=task_entity,
             host_name=host_name,
             product_base_type="render",
-            product_type=product_type or "render",
+            product_type=product_type,
             variant=variant,
             project_settings=self.project_settings,
         )
