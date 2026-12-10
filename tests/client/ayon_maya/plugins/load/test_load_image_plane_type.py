@@ -111,6 +111,7 @@ def get_context(representation_name, path):
             "id": "0" * 32,
             "name": representation_name,
             "attrib": {"path": path},
+            "context": {"frame": "1001" if ".1001." in path else None},
             "data": {},
         },
     }
