@@ -88,15 +88,15 @@ def extract_alembic_overrides_enum():
 
 
 class BasicExtractorModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
 
 
 class BasicValidateModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
 
 
 class ValidateMeshUVSetMap1Model(BasicValidateModel):
@@ -110,20 +110,26 @@ class ValidateNoAnimationModel(BasicValidateModel):
 
 
 class ValidateRigOutSetNodeIdsModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateSkinclusterDeformerSet")
-    optional: bool = SettingsField(title="Optional")
-    allow_history_only: bool = SettingsField(title="Allow history only")
+    enabled: bool = SettingsField(
+        False,
+        title="ValidateSkinclusterDeformerSet"
+    )
+    optional: bool = SettingsField(False, title="Optional")
+    allow_history_only: bool = SettingsField(False, title="Allow history only")
 
 
 class ValidateModelContentModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    validate_top_group: bool = SettingsField(title="Validate one top group")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    validate_top_group: bool = SettingsField(
+        False,
+        title="Validate one top group"
+    )
 
 
 class ValidateTransformNamingSuffixModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
     SUFFIX_NAMING_TABLE: str = SettingsField(
         "{}",
         title="Suffix Naming Tables",
@@ -150,42 +156,49 @@ class ValidateTransformNamingSuffixModel(BaseSettingsModel):
             )
         return value
     ALLOW_IF_NOT_IN_SUFFIX_TABLE: bool = SettingsField(
+        False,
         title="Allow if suffix not in table"
     )
 
 
 class CollectMayaRenderModel(BaseSettingsModel):
     sync_workfile_version: bool = SettingsField(
+        False,
         title="Sync render version with workfile"
     )
 
 
 class CollectFbxAnimationModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Collect Fbx Animation")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="Collect Fbx Animation")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     input_connections: bool = SettingsField(True, title="Input Connections")
     up_axis: str = SettingsField(
+        "",
         enum_resolver=up_axis_enum, title="Up Axis"
     )
 
 
 class CollectFbxCameraModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="CollectFbxCamera")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="CollectFbxCamera")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     input_connections: bool = SettingsField(True, title="Input Connections")
     up_axis: str = SettingsField(
+        "",
         enum_resolver=up_axis_enum, title="Up Axis"
     )
 
 
 class CollectGLTFModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="CollectGLTF")
+    enabled: bool = SettingsField(False, title="CollectGLTF")
 
 
 class CollectMayaUsdFilterPropertiesModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Maya USD Export Chaser: Filter Properties")
+    enabled: bool = SettingsField(
+        False,
+        title="Maya USD Export Chaser: Filter Properties"
+    )
     default_filter: str = SettingsField(
         title="Default Filter",
         description=(
@@ -203,9 +216,9 @@ class CollectMayaUsdFilterPropertiesModel(BaseSettingsModel):
 
 
 class ValidateFrameRangeModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateFrameRange")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="ValidateFrameRange")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     exclude_product_base_types: list[str] = SettingsField(
         default_factory=list,
         title="Exclude product base types"
@@ -216,9 +229,9 @@ class ValidateShaderNameModel(BaseSettingsModel):
     """
     Shader name regex can use named capture group asset to validate against current asset name.
     """
-    enabled: bool = SettingsField(title="ValidateShaderName")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="ValidateShaderName")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     regex: str = SettingsField(
         "(?P<asset>.*)_(.*)_SHD",
         title="Validation regex"
@@ -226,7 +239,7 @@ class ValidateShaderNameModel(BaseSettingsModel):
 
 
 class ValidateAttributesModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateAttributes")
+    enabled: bool = SettingsField(False, title="ValidateAttributes")
     attributes: str = SettingsField(
         "{}", title="Attributes", widget="textarea")
 
@@ -248,9 +261,10 @@ class ValidateAttributesModel(BaseSettingsModel):
 
 
 class ValidateLoadedPluginModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateLoadedPlugin")
-    optional: bool = SettingsField(title="Optional")
+    enabled: bool = SettingsField(False, title="ValidateLoadedPlugin")
+    optional: bool = SettingsField(False, title="Optional")
     whitelist_native_plugins: bool = SettingsField(
+        False,
         title="Whitelist Maya Native Plugins"
     )
     authorized_plugins: list[str] = SettingsField(
@@ -259,9 +273,10 @@ class ValidateLoadedPluginModel(BaseSettingsModel):
 
 
 class ValidateMayaUnitsModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateMayaUnits")
-    optional: bool = SettingsField(title="Optional")
+    enabled: bool = SettingsField(False, title="ValidateMayaUnits")
+    optional: bool = SettingsField(False, title="Optional")
     validate_linear_units: bool = SettingsField(
+        False,
         title="Validate linear units",
         description=(
             "Whether to validate the Maya scene linear units against "
@@ -269,6 +284,7 @@ class ValidateMayaUnitsModel(BaseSettingsModel):
         ),
     )
     validate_angular_units: bool = SettingsField(
+        False,
         title="Validate angular units",
         description=(
             "Whether to validate the Maya scene angular units against "
@@ -276,6 +292,7 @@ class ValidateMayaUnitsModel(BaseSettingsModel):
         ),
     )
     validate_fps: bool = SettingsField(
+        False,
         title="Validate FPS",
         description=(
             "Whether to validate the Maya scene FPS against the task "
@@ -284,15 +301,18 @@ class ValidateMayaUnitsModel(BaseSettingsModel):
 
 
 class ValidateUnrealStaticMeshNameModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateUnrealStaticMeshName")
-    optional: bool = SettingsField(title="Optional")
-    validate_mesh: bool = SettingsField(title="Validate mesh names")
-    validate_collision: bool = SettingsField(title="Validate collision names")
+    enabled: bool = SettingsField(False, title="ValidateUnrealStaticMeshName")
+    optional: bool = SettingsField(False, title="Optional")
+    validate_mesh: bool = SettingsField(False, title="Validate mesh names")
+    validate_collision: bool = SettingsField(
+        False,
+        title="Validate collision names"
+    )
 
 
 class ValidateCycleErrorModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ValidateCycleError")
-    optional: bool = SettingsField(title="Optional")
+    enabled: bool = SettingsField(False, title="ValidateCycleError")
+    optional: bool = SettingsField(False, title="Optional")
     families: list[str] = SettingsField(
         default_factory=list, title="Families"
     )
@@ -310,9 +330,9 @@ class ValidatePluginPathAttributesModel(BaseSettingsModel):
     and the node attribute is <b>abc_file</b>
     """
 
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     attribute: list[ValidatePluginPathAttributesAttrModel] = SettingsField(
         default_factory=list,
         title="File Attribute"
@@ -332,9 +352,9 @@ class RendererAttributesModel(BaseSettingsModel):
 
 
 class ValidateRenderSettingsModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     arnold_render_attributes: list[RendererAttributesModel] = SettingsField(
         default_factory=list, title="Arnold Render Attributes")
     vray_render_attributes: list[RendererAttributesModel] = SettingsField(
@@ -346,9 +366,12 @@ class ValidateRenderSettingsModel(BaseSettingsModel):
 
 
 class ValidateCameraContentsModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    validate_shapes: bool = SettingsField(title="Validate presence of shapes")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    validate_shapes: bool = SettingsField(
+        False,
+        title="Validate presence of shapes"
+    )
 
 
 class ExtractProxyAlembicModel(BasicExtractorModel):
@@ -362,14 +385,17 @@ class ExtractAlembicModel(BasicExtractorModel):
         default_factory=list,
         title="Families")
     eulerFilter: bool = SettingsField(
+        False,
         title="Euler Filter",
         description="Apply Euler filter while sampling rotations."
     )
     renderableOnly: bool = SettingsField(
+        False,
         title="Renderable Only",
         description="Only export renderable visible shapes."
     )
     stripNamespaces: bool = SettingsField(
+        False,
         title="Strip Namespaces",
         description=(
             "Namespaces will be stripped off of the node before being written "
@@ -377,6 +403,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     uvsOnly: bool = SettingsField(
+        False,
         title="UVs Only",
         description=(
             "If this flag is present, only uv data for PolyMesh and SubD "
@@ -384,6 +411,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     uvWrite: bool = SettingsField(
+        False,
         title="UV Write",
         description=(
             "Uv data for PolyMesh and SubD shapes will be written to the "
@@ -391,36 +419,44 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     verbose: bool = SettingsField(
+        False,
         title="Verbose",
         description="Prints the current frame that is being evaluated."
     )
     visibleOnly: bool = SettingsField(
+        False,
         title="Visible Only",
         description="Only export dag objects visible during frame range."
     )
     wholeFrameGeo: bool = SettingsField(
+        False,
         title="Whole Frame Geo",
         description=(
             "Data for geometry will only be written out on whole frames."
         )
     )
     worldSpace: bool = SettingsField(
+        False,
         title="World Space",
         description="Any root nodes will be stored in world space."
     )
     writeColorSets: bool = SettingsField(
+        False,
         title="Write Color Sets",
         description="Write vertex colors with the geometry."
     )
     writeCreases: bool = SettingsField(
+        False,
         title="Write Creases",
         description="Write the geometry's edge and vertex crease information."
     )
     writeFaceSets: bool = SettingsField(
+        False,
         title="Write Face Sets",
         description="Write face sets with the geometry."
     )
     writeFaceSetsForceFaceAssignment: bool = SettingsField(
+        False,
         title="Write Face Sets: Force all assignments",
         description=(
             "When writing with face sets is enabled then force all"
@@ -429,10 +465,12 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     writeNormals: bool = SettingsField(
+        False,
         title="Write Normals",
         description="Write normals with the deforming geometry."
     )
     writeUVSets: bool = SettingsField(
+        False,
         title="Write UV Sets",
         description=(
             "Write all uv sets on MFnMeshes as vector 2 indexed geometry "
@@ -440,6 +478,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     writeVisibility: bool = SettingsField(
+        False,
         title="Write Visibility",
         description=(
             "Visibility state will be stored in the Alembic file. Otherwise "
@@ -447,6 +486,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     preRoll: bool = SettingsField(
+        False,
         title="Pre Roll",
         description=(
             "When enabled, the pre roll start frame is used to pre roll the "
@@ -457,6 +497,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     preRollStartFrame: int = SettingsField(
+        0,
         title="Pre Roll Start Frame",
         description=(
             "The frame to start scene evaluation at.  This is used to set the "
@@ -467,6 +508,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     dataFormat: str = SettingsField(
+        "",
         enum_resolver=extract_alembic_data_format_enum,
         title="Data Format",
         description="The data format to use to write the file."
@@ -482,6 +524,7 @@ class ExtractAlembicModel(BasicExtractorModel):
                     "included in the alembic export.",
     )
     attr: str = SettingsField(
+        "",
         title="Custom Attributes",
         placeholder="attr1;attr2",
         description=(
@@ -490,6 +533,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     attrPrefix: str = SettingsField(
+        "",
         title="Custom Attributes Prefix",
         placeholder="prefix1;prefix2",
         description=(
@@ -498,6 +542,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     userAttr: str = SettingsField(
+        "",
         title="User Attr",
         placeholder="attr1;attr2",
         description=(
@@ -506,6 +551,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     userAttrPrefix: str = SettingsField(
+        "",
         title="User Attr Prefix",
         placeholder="prefix1;prefix2",
         description=(
@@ -514,6 +560,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     melPerFrameCallback: str = SettingsField(
+        "",
         title="Mel Per Frame Callback",
         description=(
             "When each frame (and the static frame) is evaluated the string "
@@ -521,6 +568,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     melPostJobCallback: str = SettingsField(
+        "",
         title="Mel Post Job Callback",
         description=(
             "When the translation has finished the string specified is "
@@ -528,6 +576,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     pythonPerFrameCallback: str = SettingsField(
+        "",
         title="Python Per Frame Callback",
         description=(
             "When each frame (and the static frame) is evaluated the string "
@@ -535,6 +584,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     pythonPostJobCallback: str = SettingsField(
+        "",
         title="Python Post Job Callback",
         description=(
             "When the translation has finished the string specified is "
@@ -542,6 +592,7 @@ class ExtractAlembicModel(BasicExtractorModel):
         )
     )
     overrides: list[str] = SettingsField(
+        default_factory=list,
         enum_resolver=extract_alembic_overrides_enum,
         title="Exposed Overrides",
         description=(
@@ -597,6 +648,7 @@ def maya_usd_up_axis_enum():
 
 class ExtractMayaUsdGeneralModel(BasicExtractorModel):
     overrides: list[str] = SettingsField(
+        default_factory=list,
         enum_resolver=extract_maya_usd_overrides_enum,
         title="Exposed Overrides",
         description=(
@@ -816,9 +868,9 @@ class ExtractMayaSceneRawModel(BasicExtractorModel):
 
 
 class ExtractCameraAlembicModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="ExtractCameraAlembic")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="ExtractCameraAlembic")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     bake_attributes: str = SettingsField(
         "[]", title="Bake Attributes", widget="textarea",
         description="List of attributes that will be included in the alembic "
@@ -843,7 +895,7 @@ class ExtractCameraAlembicModel(BaseSettingsModel):
 
 
 class ExtractGLBModel(BasicExtractorModel):
-    ogsfx_path: str = SettingsField(title="GLSL Shader Directory")
+    ogsfx_path: str = SettingsField("", title="GLSL Shader Directory")
 
 
 class ExtractLookArgsModel(BaseSettingsModel):
@@ -864,15 +916,19 @@ class ExtractGPUCacheModel(BasicExtractorModel):
     families: list[str] = SettingsField(default_factory=list, title="Families")
     step: float = SettingsField(1.0, ge=1.0, title="Step")
     stepSave: int = SettingsField(1, ge=1, title="Step Save")
-    optimize: bool = SettingsField(title="Optimize Hierarchy")
+    optimize: bool = SettingsField(False, title="Optimize Hierarchy")
     optimizationThreshold: int = SettingsField(
         1, ge=1, title="Optimization Threshold"
     )
     optimizeAnimationsForMotionBlur: bool = SettingsField(
+        False,
         title="Optimize Animations For Motion Blur"
     )
-    writeMaterials: bool = SettingsField(title="Write Materials")
-    useBaseTessellation: bool = SettingsField(title="User Based Tessellation")
+    writeMaterials: bool = SettingsField(False, title="Write Materials")
+    useBaseTessellation: bool = SettingsField(
+        False,
+        title="User Based Tessellation"
+    )
 
 
 class PublishersModel(BaseSettingsModel):
@@ -1186,6 +1242,10 @@ class PublishersModel(BaseSettingsModel):
         default_factory=BasicValidateModel,
         title="Validate Rig Contents",
         section="Rig",
+    )
+    ValidateRigOutSetHasMembers: BasicValidateModel = SettingsField(
+        default_factory=BasicValidateModel,
+        title="Validate Rig Out Set Has Members",
     )
     ValidateRigJointsHidden: BasicValidateModel = SettingsField(
         default_factory=BasicValidateModel,
@@ -1853,6 +1913,11 @@ DEFAULT_PUBLISH_SETTINGS = {
     },
     "ValidateRigContents": {
         "enabled": False,
+        "optional": True,
+        "active": True
+    },
+    "ValidateRigOutSetHasMembers": {
+        "enabled": True,
         "optional": True,
         "active": True
     },
