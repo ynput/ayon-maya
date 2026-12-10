@@ -190,6 +190,10 @@ class CollectFbxCameraModel(BaseSettingsModel):
     )
 
 
+class CollectFbxMatchmoveModel(CollectFbxCameraModel):
+    enabled: bool = SettingsField(False, title="CollectFbxMatchmove")
+
+
 class CollectGLTFModel(BaseSettingsModel):
     enabled: bool = SettingsField(False, title="CollectGLTF")
 
@@ -943,7 +947,11 @@ class PublishersModel(BaseSettingsModel):
     )
     CollectFbxCamera: CollectFbxCameraModel = SettingsField(
         default_factory=CollectFbxCameraModel,
-        title="Collect Camera and Matchmove for FBX export",
+        title="Collect Camera for FBX export",
+    )
+    CollectFbxMatchmove: CollectFbxMatchmoveModel = SettingsField(
+        default_factory=CollectFbxMatchmoveModel,
+        title="Collect Matchmove for FBX export",
     )
     CollectFbxModel: BasicValidateModel = SettingsField(
         default_factory=BasicValidateModel,
@@ -1525,6 +1533,13 @@ DEFAULT_PUBLISH_SETTINGS = {
         "up_axis": "y"
     },
     "CollectFbxCamera": {
+        "enabled": False,
+        "optional": False,
+        "active": True,
+        "input_connections": True,
+        "up_axis": "y"
+    },
+    "CollectFbxMatchmove": {
         "enabled": False,
         "optional": False,
         "active": True,
