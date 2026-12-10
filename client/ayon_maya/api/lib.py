@@ -84,6 +84,15 @@ DISPLAY_LIGHTS_ENUM = [
     {"label": "No Lights", "value": "none"}
 ]
 
+# Review instance transparency values to `transparencyAlgorithm` enum indices
+TRANSPARENCY_ALGORITHMS = {
+    "simple": 0,
+    "object sorting": 1,
+    "weighted average": 2,
+    "depth peeling": 3,
+    "alpha cut": 5,
+}
+
 
 class RigSetsNotExistError(RuntimeError):
     """Raised when required rig sets for animation instance are missing.
@@ -340,9 +349,16 @@ def generate_capture_preset(instance, camera, path,
         viewport_options["displayLights"] = instance.data["displayLights"]
 
     # Override transparency if requested.
-    transparency = instance.data.get("transparency", 0)
-    if transparency != 0:
-        preset["viewport2_options"]["transparencyAlgorithm"] = transparency
+    transparency = instance.data.get("transparency", "preset")
+    if transparency != "preset":
+        algorithm = TRANSPARENCY_ALGORITHMS.get(transparency)
+        if algorithm is None:
+            log.warning(
+                f"Unknown transparency '{transparency}', using the capture "
+                "preset's transparency instead."
+            )
+        else:
+            preset["viewport2_options"]["transparencyAlgorithm"] = algorithm
 
     # Update preset with current panel setting
     # if override_viewport_options is turned off
