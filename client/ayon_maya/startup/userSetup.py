@@ -2,7 +2,7 @@ import os
 
 from ayon_core.settings import get_project_settings
 from ayon_core.pipeline import install_host, get_current_project_name
-from ayon_maya.api import MayaHost
+from ayon_maya.api import MayaHost, open_file
 
 from maya import cmds
 
@@ -35,22 +35,26 @@ if explicit_plugins_loading["enabled"]:
     )
 
 # Open Workfile Post Initialization.
+# Mark host init has completed after that open, so we consider that initial
+# file open to be part of the Maya startup process. It is marked in the same
+# deferred call, because deferred callbacks run while the Preload Reference
+# Editor is shown.
 path = os.environ.pop("AYON_MAYA_WORKFILE_PATH", None)
 if path:
     def _log_and_open():
         print("Opening \"{}\"".format(path))
-        cmds.file(path, open=True, force=True)
+        try:
+            open_file(path, interactive=True)
+        finally:
+            host.on_init_end()
     cmds.evalDeferred(
         _log_and_open,
         lowestPriority=True
     )
-
-# Mark host init has completed, register after open workfile post
-# initialization, so we consider that initial file open to be part of the
-# Maya startup process
-cmds.evalDeferred(
-    host.on_init_end,
-    lowestPriority=True
-)
+else:
+    cmds.evalDeferred(
+        host.on_init_end,
+        lowestPriority=True
+    )
 
 print("Finished AYON usersetup.")
