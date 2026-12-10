@@ -26,9 +26,12 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             return
         self.log.debug("Extracting pointcache..")
 
+        members = (
+            (instance.data.get("geometry") or [])
+            + (instance.data.get("joints") or [])
+        )
         nodes = list(get_all_children(
-            instance.data["geometry"] + instance.data["joints"],
-            ignore_intermediate_objects=True))
+            members, ignore_intermediate_objects=True))
 
         attrs = instance.data.get("attr", "").split(";")
         attrs = [value for value in attrs if value.strip()]
@@ -73,8 +76,7 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             # Set the root nodes if we don't want to include parents
             # The roots are to be considered the ones that are the actual
             # direct members of the geometry and joints sets
-            options["root"] = get_highest_in_hierarchy(
-                instance.data["geometry"] + instance.data["joints"])
+            options["root"] = get_highest_in_hierarchy(members)
 
         with suspended_refresh(suspend=instance.data.get("refresh", False)):
             with maintained_selection():

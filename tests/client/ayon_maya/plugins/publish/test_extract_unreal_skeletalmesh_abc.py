@@ -206,6 +206,12 @@ class TestExtractUnrealSkeletalMeshAbc(unittest.TestCase):
         self.assertTrue(cmds.listRelatives(
             "|geo_GRP|body_GEO", shapes=True, type="mesh"))
 
+    def test_without_parent_hierarchy_missing_joints(self):
+        del self.instance_data["joints"]
+        transforms = self._extract_and_import(False)
+        self.assertIn("|geo_GRP|body_GEO", transforms)
+        self.assertNotIn("|root_JNT|spine_JNT", transforms)
+
     def test_with_parent_hierarchy(self):
         transforms = self._extract_and_import(True)
         self.assertIn("|char_GRP|geo_GRP|body_GEO", transforms)
