@@ -303,15 +303,17 @@ class AdditionalOptionsModel(BaseSettingsModel):
 
 
 class MayaHardwareSettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
 
 
 class ArnoldSettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
     image_format: str = SettingsField(
+        "",
         enum_resolver=arnold_image_format_enum, title="Output Image Format")
-    multilayer_exr: bool = SettingsField(title="Multilayer (exr)")
+    multilayer_exr: bool = SettingsField(False, title="Multilayer (exr)")
     tiled: bool = SettingsField(
+        False,
         title="Tiled EXR",
         description=(
             "Write tiled EXRs instead of scanline EXRs. Tiled EXRs help to "
@@ -337,9 +339,10 @@ class ArnoldSettingsModel(BaseSettingsModel):
 
 
 class VraySettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
     # engine was str because of JSON limitation (key must be string)
     engine: str = SettingsField(
+        "",
         enum_resolver=lambda: [
             {"label": "V-Ray", "value": "1"},
             {"label": "V-Ray GPU", "value": "2"}
@@ -347,6 +350,7 @@ class VraySettingsModel(BaseSettingsModel):
         title="Production Engine"
     )
     image_format: str = SettingsField(
+        "",
         enum_resolver=vray_image_output_enum,
         title="Output Image Format"
     )
@@ -366,7 +370,7 @@ class VraySettingsModel(BaseSettingsModel):
 
 
 class RedshiftSettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
     # both engines are using the same enumerator,
     #   both were originally str because of JSON limitation.
     gi_enabled: bool = SettingsField(
@@ -374,23 +378,29 @@ class RedshiftSettingsModel(BaseSettingsModel):
         title="Enable Global Illumination"
     )
     primary_gi_engine: str = SettingsField(
+        "",
         enum_resolver=redshift_primary_gi_engine_enum,
         title="Primary GI Engine",
         description="Set the Primary GI engine. "
                     "If `None` it is not managed by AYON."
     )
     secondary_gi_engine: str = SettingsField(
+        "",
         enum_resolver=redshift_secondary_gi_engine_enum,
         title="Secondary GI Engine",
         description="Set the Secondary GI engine. "
                     "If `None` it is not managed by AYON."
     )
     image_format: str = SettingsField(
+        "",
         enum_resolver=redshift_image_output_enum,
         title="Output Image Format"
     )
-    multipart_exr: bool = SettingsField(title="Multipart (exr)")
-    force_combine: bool = SettingsField(title="Force combine beauty and AOVs")
+    multipart_exr: bool = SettingsField(False, title="Multipart (exr)")
+    force_combine: bool = SettingsField(
+        False,
+        title="Force combine beauty and AOVs"
+    )
     aov_list: list[str] = SettingsField(
         default_factory=list,
         enum_resolver=redshift_aov_list_enum,
@@ -466,12 +476,15 @@ class RendermanSettingsModel(BaseSettingsModel):
 
 class RenderSettingsModel(BaseSettingsModel):
     apply_render_settings: bool = SettingsField(
+        False,
         title="Apply Render Settings on creation"
     )
     default_render_image_folder: str = SettingsField(
+        "",
         title="Default render image folder"
     )
     enable_all_lights: bool = SettingsField(
+        False,
         title="Include all lights in Render Setup Layers by default"
     )
     aov_separator: str = SettingsField(
@@ -480,8 +493,10 @@ class RenderSettingsModel(BaseSettingsModel):
         enum_resolver=aov_separators_enum
     )
     reset_current_frame: bool = SettingsField(
+        False,
         title="Reset Current Frame")
     remove_aovs: bool = SettingsField(
+        False,
         title="Remove existing AOVs")
     render_target: str = SettingsField(
         "farm",
