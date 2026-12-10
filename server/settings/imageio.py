@@ -31,8 +31,25 @@ class ImageIOFileRulesModel(BaseSettingsModel):
         return value
 
 
+def maya_ocio_configs_enum():
+    return [
+        {"value": "Maya2022-default", "label": "Maya 2022+ default"},
+        {"value": "Maya-legacy", "label": "Maya legacy"},
+    ]
+
+
 class WorkfileImageIOModel(BaseSettingsModel):
     enabled: bool = SettingsField(True, title="Enabled")
+    ocio_config: str = SettingsField(
+        "Maya2022-default",
+        title="Maya OCIO config",
+        enum_resolver=maya_ocio_configs_enum,
+        description=(
+            "Maya's built-in OCIO config to use when no OCIO config is set"
+            " for the project (OCIO environment variable). The rendering"
+            " space, display and view must exist in this config."
+        ),
+    )
     renderSpace: str = SettingsField("", title="Rendering Space")
     displayName: str = SettingsField("", title="Display")
     viewName: str = SettingsField("", title="View")
@@ -63,6 +80,7 @@ DEFAULT_IMAGEIO_SETTINGS = {
     },
     "workfile": {
         "enabled": True,
+        "ocio_config": "Maya2022-default",
         "renderSpace": "ACES - ACEScg",
         "displayName": "ACES",
         "viewName": "sRGB"

@@ -1,6 +1,28 @@
 from typing import Any
 
 
+def _convert_include_handles_render_0_6_17(overrides):
+    """Render range got its own include handles settings in 0.6.17.
+
+    The previous settings were used for both playback and render range.
+    """
+    include_handles = overrides.get("include_handles")
+    if not include_handles:
+        return
+
+    if (
+        "include_handles_default" in include_handles
+        and "include_handles_render_default" not in include_handles
+    ):
+        include_handles["include_handles_render_default"] = (
+            include_handles["include_handles_default"]
+        )
+
+    for item in include_handles.get("per_task_type", []):
+        if "include_handles" in item and "include_handles_render" not in item:
+            item["include_handles_render"] = item["include_handles"]
+
+
 def _convert_use_cbid_workflow_0_6_15(overrides):
     """`use_cbid_workflow` changed from a boolean to an enum in 0.6.15"""
     value = overrides.get("use_cbid_workflow")
@@ -120,4 +142,5 @@ def convert_settings_overrides(
     _convert_workfile_builder_0_6_0(overrides)
     _convert_product_base_types_0_6_0(overrides)
     _convert_use_cbid_workflow_0_6_15(overrides)
+    _convert_include_handles_render_0_6_17(overrides)
     return overrides
