@@ -50,9 +50,9 @@ class WorkfileImageIOModel(BaseSettingsModel):
             " space, display and view must exist in this config."
         ),
     )
-    renderSpace: str = SettingsField(title="Rendering Space")
-    displayName: str = SettingsField(title="Display")
-    viewName: str = SettingsField(title="View")
+    renderSpace: str = SettingsField("", title="Rendering Space")
+    displayName: str = SettingsField("", title="Display")
+    viewName: str = SettingsField("", title="View")
 
 
 class ImageIOSettings(BaseSettingsModel):
