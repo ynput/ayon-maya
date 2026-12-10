@@ -62,7 +62,7 @@ def preserve_modelpanel_cameras(container, log=None):
         return
 
     panel_cameras = {}
-    for panel in cmds.getPanel(type="modelPanel"):
+    for panel in cmds.getPanel(type="modelPanel") or []:
         cam = cmds.ls(cmds.modelPanel(panel, query=True, camera=True),
                       long=True)[0]
 
@@ -328,7 +328,7 @@ class ReferenceLoader(plugin.ReferenceLoader):
                 continue
 
             # Ignore referenced object sets
-            if cmds.referenceQuery(isNodeReferenced=object_set):
+            if cmds.referenceQuery(object_set, isNodeReferenced=True):
                 continue
 
             # Then only here confirm whether this is an animation instance, if so
