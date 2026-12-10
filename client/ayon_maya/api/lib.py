@@ -351,9 +351,14 @@ def generate_capture_preset(instance, camera, path,
     # Override transparency if requested.
     transparency = instance.data.get("transparency", "preset")
     if transparency != "preset":
-        preset["viewport2_options"]["transparencyAlgorithm"] = (
-            TRANSPARENCY_ALGORITHMS[transparency]
-        )
+        algorithm = TRANSPARENCY_ALGORITHMS.get(transparency)
+        if algorithm is None:
+            log.warning(
+                f"Unknown transparency '{transparency}', using the capture "
+                "preset's transparency instead."
+            )
+        else:
+            preset["viewport2_options"]["transparencyAlgorithm"] = algorithm
 
     # Update preset with current panel setting
     # if override_viewport_options is turned off
