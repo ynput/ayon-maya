@@ -137,12 +137,18 @@ class ImagePlaneLoader(plugin.Loader):
             pass
 
         # Create image plane
+        path = self.filepath_from_context(context)
         with namespaced(namespace):
             # Create inside the namespace
-            image_plane_transform, image_plane_shape = cmds.imagePlane(
-                fileName=self.filepath_from_context(context),
-                camera=camera
-            )
+            if cmds.camera(camera, query=True, orthographic=True):
+                image_plane_transform, image_plane_shape = (
+                    self.create_detached_image_plane(path, camera)
+                )
+            else:
+                image_plane_transform, image_plane_shape = cmds.imagePlane(
+                    fileName=path,
+                    camera=camera
+                )
 
         # Set colorspace
         colorspace = self.get_colorspace(context["representation"])
@@ -249,6 +255,49 @@ class ImagePlaneLoader(plugin.Loader):
         ):
             plug = "{}.{}".format(image_plane_shape, attr)
             cmds.setAttr(plug, value)
+
+    @staticmethod
+    def create_detached_image_plane(path, camera):
+        """Create an image plane in the scene, facing an orthographic camera.
+
+        Matches Maya's own image plane creation for orthographic cameras:
+        the image plane is not attached to the camera, sized to the camera's
+        orthographic width and rotated like the camera. For cameras other
+        than the default top, front and side views it is also placed just in
+        front of the camera.
+
+        Returns:
+            tuple[str, str]: The image plane transform and shape.
+        """
+        width = cmds.camera(camera, query=True, orthographicWidth=True)
+        transform, shape = cmds.imagePlane(
+            width=width,
+            height=width,
+            lookThrough=camera
+        )
+        cmds.setAttr(shape + ".imageName", path, type="string")
+        camera_transform = cmds.listRelatives(
+            camera, parent=True, fullPath=True)[0]
+        cmds.xform(
+            transform,
+            worldSpace=True,
+            rotation=cmds.xform(
+                camera_transform, query=True, worldSpace=True, rotation=True)
+        )
+        if not cmds.camera(camera, query=True, startupCamera=True):
+            cmds.xform(
+                transform,
+                worldSpace=True,
+                translation=cmds.xform(
+                    camera_transform,
+                    query=True,
+                    worldSpace=True,
+                    translation=True
+                )
+            )
+            # Place it in front of the camera, like Maya does
+            cmds.move(0, 0, -5, transform, relative=True, objectSpace=True)
+        return transform, shape
 
     def switch(self, container, context):
         self.update(container, context)
