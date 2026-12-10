@@ -1,9 +1,4 @@
-"""Load OpenVDB for Arnold in aiVolume.
-
-TODO:
-    `aiVolume` doesn't automatically set velocity fps correctly, set manual?
-
-"""
+"""Load OpenVDB for Arnold in aiVolume."""
 import os
 
 from ayon_core.settings import get_project_settings
@@ -73,6 +68,7 @@ class LoadVDBtoArnold(plugin.Loader):
         self._set_path(grid_node,
                        path=path,
                        repre_entity=context["representation"])
+        self._set_velocity_fps(grid_node, context["version"])
 
         # Lock the shape node so the user can't delete the transform/shape
         # as if it was referenced
@@ -103,6 +99,7 @@ class LoadVDBtoArnold(plugin.Loader):
 
         # Update the VRayVolumeGrid
         self._set_path(grid_nodes[0], path=path, repre_entity=repre_entity)
+        self._set_velocity_fps(grid_nodes[0], context["version"])
 
         # Update container representation
         for key, value in [
@@ -146,3 +143,15 @@ class LoadVDBtoArnold(plugin.Loader):
 
         # Set file path
         cmds.setAttr(grid_node + ".filename", path, type="string")
+
+    @staticmethod
+    def _set_velocity_fps(grid_node, version_entity):
+        """Set aiVolume velocity fps to the fps of the published version,
+        or to the scene fps if the version has no fps."""
+        from maya import cmds, mel
+
+        fps = (
+            version_entity["attrib"].get("fps")
+            or mel.eval("currentTimeUnitToFPS()")
+        )
+        cmds.setAttr(grid_node + ".velocityFps", float(fps))
