@@ -226,7 +226,8 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
                     dir_prefix))
 
         if renderer == "arnold":
-            multipart = cmds.getAttr("defaultArnoldDriver.mergeAOVs")
+            multipart = lib.get_attr_in_layer(
+                "defaultArnoldDriver.mergeAOVs", layer=layer)
             if multipart:
                 if re.search(cls.R_AOV_TOKEN, prefix):
                     invalid = True

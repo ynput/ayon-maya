@@ -24,6 +24,11 @@ class ExtractThumbnail(plugin.MayaExtractorPlugin,
     def process(self, instance):
         if not self.is_active(instance.data):
             return
+        if instance.data.get("thumbnailSource"):
+            self.log.debug(
+                "Skipping viewport thumbnail, using the thumbnail set in the "
+                "publisher instead.")
+            return
         self.log.debug("Extracting thumbnail..")
 
         camera = instance.data["review_camera"]
