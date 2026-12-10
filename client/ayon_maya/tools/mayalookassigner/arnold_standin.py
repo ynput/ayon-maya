@@ -140,9 +140,15 @@ def shading_engine_assignments(shading_engine, attribute, nodes, assignments):
           needed per node to assign the shading engine.
 
     """
-    shader_inputs = cmds.listConnections(
-        shading_engine + "." + attribute, source=True
-    )
+    shader_inputs = None
+    if attribute == "surfaceShader":
+        shader_inputs = cmds.listConnections(
+            shading_engine + ".aiSurfaceShader", source=True
+        )
+    if not shader_inputs:
+        shader_inputs = cmds.listConnections(
+            shading_engine + "." + attribute, source=True
+        )
     if not shader_inputs:
         log.info(
             "Shading engine \"{}\" missing input \"{}\"".format(

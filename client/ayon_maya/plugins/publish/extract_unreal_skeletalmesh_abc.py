@@ -3,7 +3,12 @@
 import os
 
 from ayon_maya.api.alembic import extract_alembic
-from ayon_maya.api.lib import maintained_selection, suspended_refresh
+from ayon_maya.api.lib import (
+    get_all_children,
+    get_highest_in_hierarchy,
+    maintained_selection,
+    suspended_refresh,
+)
 from ayon_core.pipeline.publish import OptionalPyblishPluginMixin
 from ayon_maya.api import plugin
 from maya import cmds  # noqa
@@ -21,16 +26,12 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             return
         self.log.debug("Extracting pointcache..")
 
-        geo = cmds.listRelatives(
-            instance.data.get("geometry"),
-            allDescendents=True,
-            fullPath=True) or []
-        joints = cmds.listRelatives(
-            instance.data.get("joints"),
-            allDescendents=True,
-            fullPath=True) or []
-
-        nodes = geo + joints
+        members = (
+            (instance.data.get("geometry") or [])
+            + (instance.data.get("joints") or [])
+        )
+        nodes = list(get_all_children(
+            members, ignore_intermediate_objects=True))
 
         attrs = instance.data.get("attr", "").split(";")
         attrs = [value for value in attrs if value.strip()]
@@ -74,15 +75,15 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
         if not instance.data.get("includeParentHierarchy", True):
             # Set the root nodes if we don't want to include parents
             # The roots are to be considered the ones that are the actual
-            # direct members of the set
-            options["root"] = instance.data.get("setMembers")
+            # direct members of the geometry and joints sets
+            options["root"] = get_highest_in_hierarchy(members)
 
         with suspended_refresh(suspend=instance.data.get("refresh", False)):
             with maintained_selection():
                 cmds.select(nodes, noExpand=True)
                 extract_alembic(file=path,
-                                # startFrame=start,
-                                # endFrame=end,
+                                startFrame=float(instance.data["frameStart"]),
+                                endFrame=float(instance.data["frameEnd"]),
                                 **options)
 
         if "representations" not in instance.data:
