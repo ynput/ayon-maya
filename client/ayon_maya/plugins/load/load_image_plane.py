@@ -89,7 +89,7 @@ class ImagePlaneLoader(plugin.Loader):
     product_types = product_base_types
     label = "Load imagePlane"
     representations = {"*"}
-    extensions = {"mov", "mp4", "exr", "png", "jpg", "jpeg"}
+    extensions = {"mov", "exr", "png", "jpg", "jpeg"}
     icon = "image"
     color = "orange"
 
