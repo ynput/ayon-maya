@@ -147,6 +147,15 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin,
 
     def _extract(self, nodes, attribute_data, kwargs):
         filenames = []
+        # Force `name.#.ext` file names, because for other render settings
+        # file name formats `arnoldExportAss` returns paths that differ from
+        # the files it writes, e.g. without the extension.
+        attribute_data = {
+            **attribute_data,
+            "defaultRenderGlobals.outFormatControl": 0,
+            "defaultRenderGlobals.putFrameBeforeExt": 1,
+            "defaultRenderGlobals.periodInExt": 1,
+        }
         with lib.attribute_values(attribute_data):
             with lib.maintained_selection():
                 self.log.debug(

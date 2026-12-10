@@ -1,9 +1,12 @@
-"""Tests for `Extract Arnold Scene Source` node names.
+"""Tests for `Extract Arnold Scene Source` node names and file names.
 
 The look assigner applies looks to an `aiStandIn` with `aiSetParameter`
 operators whose selections are the node paths from the json sidecar of the
 Arnold Scene Source product. Those paths must be the names of the nodes in
 the exported `.ass` file, otherwise the look never applies.
+
+The representation must list the files `arnoldExportAss` writes, whatever
+file name format the render settings use.
 
 WARNING: Each test creates a new scene (forcefully), discarding the current
 scene. When run in an interactive Maya session with unsaved changes the tests
@@ -261,6 +264,57 @@ class TestExtractArnoldSceneSource(unittest.TestCase):
         self.assertEqual(
             sorted(cmds.ls("cube_GEO", long=True)),
             ["|content_GRP|cube_GEO", "|proxy_GRP|cube_GEO"])
+
+    def _assert_sequence_files(self, render_settings, compressed):
+        """Assert the representation lists the `name.#.ext` files written.
+
+        The render settings file name format must not change the files, and
+        must be restored after extraction.
+        """
+        for attr, value in render_settings.items():
+            cmds.setAttr(attr, value)
+        members = _make_geo("model_GRP", "a" * 32)
+        instance = FakeInstance(members, self.staging_dir)
+        instance.data.update({
+            "frameStartHandle": 1001,
+            "frameEndHandle": 1003,
+            "compressed": compressed,
+        })
+
+        plugin = extract_arnold_scene_source.ExtractArnoldSceneSource()
+        plugin.process(instance)
+
+        ext = "ass.gz" if compressed else "ass"
+        expected = [
+            "assMain.{}.{}".format(frame, ext) for frame in range(1001, 1004)
+        ]
+        files = next(
+            representation["files"]
+            for representation in instance.data["representations"]
+            if representation["name"] == "ass"
+        )
+        self.assertEqual(files, expected)
+        written = [
+            name for name in os.listdir(self.staging_dir)
+            if not name.endswith(".json")
+        ]
+        self.assertEqual(sorted(written), expected)
+        for attr, value in render_settings.items():
+            self.assertEqual(cmds.getAttr(attr), value, attr)
+
+    def test_sequence_with_frame_after_extension(self):
+        # Render settings `name.ext.#` with `_` as frame separator
+        self._assert_sequence_files({
+            "defaultRenderGlobals.animation": 1,
+            "defaultRenderGlobals.putFrameBeforeExt": 0,
+            "defaultRenderGlobals.periodInExt": 2,
+        }, compressed=False)
+
+    def test_sequence_without_extension(self):
+        self._assert_sequence_files({
+            "defaultRenderGlobals.animation": 1,
+            "defaultRenderGlobals.outFormatControl": 1,
+        }, compressed=True)
 
 
 def run():
