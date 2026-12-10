@@ -86,10 +86,10 @@ class ExtractCameraAlembic(plugin.MayaExtractorPlugin,
                     if cameras:
                         if not set(shapes) - set(cameras):
                             continue
-                        self.log.warning((
-                            "Camera hierarchy contains additional geometry. "
-                            "Extraction will fail.")
-                        )
+                        for root in self.get_roots_without_cameras(
+                                member, camera_roots):
+                            job_str += ' -root {0}'.format(root)
+                        continue
                     transform = cmds.listRelatives(
                         member, parent=True, fullPath=True)
                     transform = transform[0] if transform else member
@@ -123,3 +123,30 @@ class ExtractCameraAlembic(plugin.MayaExtractorPlugin,
 
         self.log.debug("Extracted instance '{0}' to: {1}".format(
             instance.name, path))
+
+    @classmethod
+    def get_roots_without_cameras(cls, node, camera_roots):
+        """Return the transforms below `node` that hold no cameras.
+
+        The cameras are exported as their own roots, so the rest of a
+        hierarchy that contains cameras is split into the largest
+        sub-hierarchies without cameras. Alembic export does not allow a
+        root to be the ancestor of another root.
+        """
+        if node in camera_roots:
+            return []
+
+        roots = []
+        children = cmds.listRelatives(
+            node, children=True, type="transform", fullPath=True) or []
+        for child in children:
+            if child in camera_roots:
+                continue
+            descendants = cmds.listRelatives(
+                child, allDescendents=True, fullPath=True) or []
+            if cmds.ls(descendants, type="camera"):
+                roots.extend(
+                    cls.get_roots_without_cameras(child, camera_roots))
+            else:
+                roots.append(child)
+        return roots
