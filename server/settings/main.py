@@ -68,9 +68,11 @@ def maya_file_extensions_enum():
 class UnitScaleModel(BaseSettingsModel):
     _isGroup: bool = True
     linear_units: str = SettingsField(
+        "",
         enum_resolver=linear_unit_enum, title="Linear Units"
     )
     angular_units: str = SettingsField(
+        "",
         enum_resolver=angular_unit_enum, title="Angular units"
     )
 
@@ -107,6 +109,7 @@ class MayaSettings(BaseSettingsModel):
     imageio: ImageIOSettings = SettingsField(
         default_factory=ImageIOSettings, title="Color Management (imageio)")
     mel_workspace: str = SettingsField(
+        "",
         title="Maya MEL Workspace", widget="textarea"
     )
     ext_mapping: list[ExtMappingItemModel] = SettingsField(

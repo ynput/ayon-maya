@@ -69,3 +69,15 @@ class CollectFbxCamera(plugin.MayaInstancePlugin,
         ])
 
         return defs
+
+
+class CollectFbxMatchmove(CollectFbxCamera):
+    """Collect Matchmove for FBX export.
+
+    Separate from `CollectFbxCamera` so FBX for matchmove products is
+    configured on its own: enabling FBX for cameras does not enable it
+    for matchmoves, and vice versa.
+    """
+
+    label = "Collect Matchmove for FBX export"
+    families = ["matchmove"]
