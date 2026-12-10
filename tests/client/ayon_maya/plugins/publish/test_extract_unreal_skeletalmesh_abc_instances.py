@@ -85,6 +85,18 @@ def _get_stub_modules():
                 queue.append(child)
         return children
 
+    def get_highest_in_hierarchy(nodes):
+        nodes = cmds.ls(nodes, long=True, type="dagNode")
+        lookup = set(nodes)
+        return [
+            node for node in nodes
+            if not any(
+                parent in lookup
+                for parent in cmds.listRelatives(
+                    node, allParents=True, fullPath=True) or []
+            )
+        ]
+
     modules = {
         "ayon_core": {},
         "ayon_core.pipeline": {},
@@ -98,6 +110,7 @@ def _get_stub_modules():
             "maintained_selection": nullcontext,
             "suspended_refresh": nullcontext,
             "get_all_children": get_all_children,
+            "get_highest_in_hierarchy": get_highest_in_hierarchy,
         },
         "ayon_maya.api.plugin": {
             "MayaExtractorPlugin": MayaExtractorPlugin,
@@ -170,6 +183,8 @@ class TestExtractUnrealSkeletalMeshAbcInstances(unittest.TestCase):
             "includeParentHierarchy": True,
             "geometry": geometry,
             "joints": ["|char_GRP|root_JNT"],
+            "frameStart": 1,
+            "frameEnd": 1,
         })
         plugin = extract_unreal_skeletalmesh_abc.ExtractUnrealSkeletalMeshAbc()
         plugin.staging_dir = lambda instance: self.staging_dir
