@@ -28,7 +28,7 @@ class ScriptsmenuModel(BaseSettingsModel):
     """Add a custom scripts menu to Maya"""
     _isGroup = True
 
-    name: str = SettingsField(title="Menu Name")
+    name: str = SettingsField("", title="Menu Name")
 
     definition_type: str = SettingsField(
         title="Define menu using",
