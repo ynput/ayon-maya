@@ -2035,20 +2035,93 @@ def get_representation_path_by_project(project_name, repre_entity):
 
 
 # region LOOKDEV
-def list_looks(project_name, folder_id):
-    """Return all look products for the given folder.
+# Last version of each look product that has an active `ma` representation.
+# Filtering representations on the server instead of querying them per
+# version keeps the query fast for many looks.
+_LOOKS_QUERY = """
+query MayaLooks(
+    $projectName: String!,
+    $folderIds: [String!],
+    $productFilter: String,
+    $representationFilter: String,
+    $after: String
+) {
+  project(name: $projectName) {
+    versions(
+      folderIds: $folderIds,
+      latestOnly: true,
+      productFilter: $productFilter,
+      representationFilter: $representationFilter,
+      first: 1000,
+      after: $after
+    ) {
+      pageInfo { endCursor hasNextPage }
+      edges { node {
+        productId
+        active
+        product { name folderId }
+      } }
+    }
+  }
+}
+"""
 
-    This assumes all look products start with "look*" in their names.
+
+def list_looks(project_name, folder_ids):
+    """Return the look products of the folders that can be assigned in Maya.
+
+    Only products whose last version is active and has an active `ma`
+    look file are returned, as used by `assign_look_by_version`. Looks
+    published by other hosts are skipped.
+
+    Args:
+        project_name (str): Project name.
+        folder_ids (Iterable[str]): Folder ids.
 
     Returns:
-        list[dict[str, Any]]: List of look products.
+        list[dict[str, Any]]: Look products with `id`, `name` and
+            `folderId`.
 
     """
+    folder_ids = list(folder_ids)
+    if not folder_ids:
+        return []
+
     # TODO this should filter by 'product_base_types'
     # - can be used only with server version >= 1.14.0
-    return list(ayon_api.get_products(
-        project_name, folder_ids=[folder_id], product_types={"look"}
-    ))
+    variables = {
+        "projectName": project_name,
+        "folderIds": folder_ids,
+        "productFilter": json.dumps({"conditions": [
+            {"key": "product_type", "operator": "in", "value": ["look"]},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "representationFilter": json.dumps({"conditions": [
+            {"key": "name", "operator": "eq", "value": "ma"},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "after": None,
+    }
+    con = ayon_api.get_server_api_connection()
+    output = []
+    while True:
+        response = con.query_graphql(_LOOKS_QUERY, variables)
+        if response.errors:
+            raise RuntimeError(
+                f"Failed to query looks: {response.errors}"
+            )
+        versions = response.data["data"]["project"]["versions"]
+        for edge in versions["edges"]:
+            version = edge["node"]
+            if version["active"]:
+                output.append(
+                    {"id": version["productId"], **version["product"]}
+                )
+
+        page_info = versions["pageInfo"]
+        if not page_info["hasNextPage"]:
+            return output
+        variables["after"] = page_info["endCursor"]
 
 
 def assign_look_by_version(nodes, version_id):
