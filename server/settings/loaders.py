@@ -3,11 +3,12 @@ from ayon_server.types import ColorRGBA_uint8
 
 
 class LoaderEnabledModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
+    enabled: bool = SettingsField(False, title="Enabled")
 
 
 class LoaderEnabledUseAyonEntityURIModel(LoaderEnabledModel):
     use_ayon_entity_uri: bool = SettingsField(
+        False,
         title="Use AYON Entity URI",
         description=(
             "Use the AYON Entity URI on load instead of the resolved filepath "
@@ -106,6 +107,7 @@ class ColorsSetting(BaseSettingsModel):
 
 class ReferenceLoaderModel(BaseSettingsModel):
     namespace: str = SettingsField(
+        "",
         title="Namespace",
         description=(
             "Supports formatting tokens `{folder[name]}`, `{product[name]}`"
@@ -113,6 +115,7 @@ class ReferenceLoaderModel(BaseSettingsModel):
         )
     )
     group_name: str = SettingsField(
+        "",
         title="Group name",
         description=(
             "Supports formatting token `{namespace}` to use the namespace "
@@ -121,9 +124,11 @@ class ReferenceLoaderModel(BaseSettingsModel):
         )
     )
     display_handle: bool = SettingsField(
+        False,
         title="Display Handle On Load References"
     )
     lock_animation_instance_on_load: bool = SettingsField(
+        False,
         title="Lock Animation Instance on Rig Load"
     )
     create_camera_instance_on_load: bool = SettingsField(
@@ -136,6 +141,7 @@ class ReferenceLoaderModel(BaseSettingsModel):
         )
     )
     update_namespace_on_switch: bool = SettingsField(
+        False,
         title="Update Namespace on Switch",
         description = (
             "When enabled, the namespace of the reference node will be updated "
@@ -147,8 +153,9 @@ class ReferenceLoaderModel(BaseSettingsModel):
 
 
 class ImportLoaderModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
+    enabled: bool = SettingsField(False, title="Enabled")
     namespace: str = SettingsField(
+        "",
         title="Namespace",
         description=(
             "Supports formatting tokens `{folder[name]}`, `{product[name]}`"
@@ -156,6 +163,7 @@ class ImportLoaderModel(BaseSettingsModel):
         )
     )
     group_name: str = SettingsField(
+        "",
         title="Group name",
         description=(
             "Supports formatting token `{namespace}` to use the namespace "
@@ -167,6 +175,7 @@ class ImportLoaderModel(BaseSettingsModel):
 
 class YetiRigLoaderModel(LoaderEnabledModel):
     create_cache_instance_on_load: bool = SettingsField(
+        False,
         title="Create Yeti Cache instance on load",
         description=(
             "When enabled, upon loading a Yeti Rig product a new Yeti cache "
@@ -178,6 +187,7 @@ class YetiRigLoaderModel(LoaderEnabledModel):
 
 class OxRigLoaderModel(LoaderEnabledModel):
     create_cache_instance_on_load: bool = SettingsField(
+        False,
         title="Create Ornatrix Cache instance on load",
         description=(
             "When enabled, upon loading an Ornatrix Rig product a new "
