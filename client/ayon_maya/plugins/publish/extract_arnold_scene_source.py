@@ -43,7 +43,7 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin,
             if instance.data.get("mask" + key.title()):
                 mask = mask ^ node_types[key]
 
-        # Motion blur
+        # Motion blur and frame-before-extension naming
         attribute_data = {
             "defaultArnoldRenderOptions.motion_blur_enable": instance.data.get(
                 "motionBlur", True
@@ -53,7 +53,10 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin,
             ),
             "defaultArnoldRenderOptions.motion_frames": instance.data.get(
                 "motionBlurLength", 0.5
-            )
+            ),
+            "defaultRenderGlobals.outFormatControl": 0,
+            "defaultRenderGlobals.putFrameBeforeExt": 1,
+            "defaultRenderGlobals.periodInExt": 1,
         }
 
         # Write out .ass file
@@ -160,7 +163,10 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin,
 
                 exported_files = cmds.arnoldExportAss(**kwargs)
 
+                ext = ".ass.gz" if kwargs.get("compressed") else ".ass"
                 for file in exported_files:
+                    if not os.path.exists(file) and os.path.exists(file + ext):
+                        file = file + ext
                     filenames.append(os.path.split(file)[1])
 
                 self.log.debug("Exported: {}".format(filenames))

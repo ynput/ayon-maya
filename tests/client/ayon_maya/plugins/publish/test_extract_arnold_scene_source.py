@@ -262,6 +262,77 @@ class TestExtractArnoldSceneSource(unittest.TestCase):
             sorted(cmds.ls("cube_GEO", long=True)),
             ["|content_GRP|cube_GEO", "|proxy_GRP|cube_GEO"])
 
+    def test_sequence_export_with_frame_after_ext(self):
+        members = _make_geo("model_GRP", "a" * 32)
+        instance = FakeInstance(members, self.staging_dir)
+        instance.data.update({
+            "frameStartHandle": 1001,
+            "frameEndHandle": 1004,
+            "compressed": False,
+        })
+
+        render_globals = {
+            "defaultRenderGlobals.animation": 1,
+            "defaultRenderGlobals.putFrameBeforeExt": 0,
+            "defaultRenderGlobals.outFormatControl": 0,
+            "defaultRenderGlobals.periodInExt": 2,
+        }
+        for attr, value in render_globals.items():
+            cmds.setAttr(attr, value)
+
+        plugin = extract_arnold_scene_source.ExtractArnoldSceneSource()
+        plugin.process(instance)
+
+        expected_files = [
+            "assMain.{}.ass".format(frame) for frame in range(1001, 1005)
+        ]
+        ass_repre = next(
+            repre for repre in instance.data["representations"]
+            if repre["name"] == "ass"
+        )
+        self.assertEqual(ass_repre["files"], expected_files)
+        for filename in expected_files:
+            self.assertTrue(
+                os.path.exists(os.path.join(self.staging_dir, filename)),
+                filename,
+            )
+        for attr, value in render_globals.items():
+            self.assertEqual(cmds.getAttr(attr), value, attr)
+
+    def test_sequence_export_compressed_with_no_ext_format(self):
+        members = _make_geo("model_GRP", "a" * 32)
+        instance = FakeInstance(members, self.staging_dir)
+        instance.data.update({
+            "frameStartHandle": 1001,
+            "frameEndHandle": 1002,
+            "compressed": True,
+        })
+
+        render_globals = {
+            "defaultRenderGlobals.animation": 1,
+            "defaultRenderGlobals.putFrameBeforeExt": 0,
+            "defaultRenderGlobals.outFormatControl": 1,
+        }
+        for attr, value in render_globals.items():
+            cmds.setAttr(attr, value)
+
+        plugin = extract_arnold_scene_source.ExtractArnoldSceneSource()
+        plugin.process(instance)
+
+        expected_files = ["assMain.1001.ass.gz", "assMain.1002.ass.gz"]
+        ass_repre = next(
+            repre for repre in instance.data["representations"]
+            if repre["name"] == "ass"
+        )
+        self.assertEqual(ass_repre["files"], expected_files)
+        for filename in expected_files:
+            self.assertTrue(
+                os.path.exists(os.path.join(self.staging_dir, filename)),
+                filename,
+            )
+        for attr, value in render_globals.items():
+            self.assertEqual(cmds.getAttr(attr), value, attr)
+
 
 def run():
     """Run the tests and return whether they all passed."""
