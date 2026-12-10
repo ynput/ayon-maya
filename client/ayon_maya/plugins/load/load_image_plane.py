@@ -170,6 +170,8 @@ class ImagePlaneLoader(plugin.Loader):
         movie_representations = {"mov", "preview"}
         if context["representation"]["name"] in movie_representations:
             cmds.setAttr(image_plane_shape + ".type", 2)
+        self._set_use_frame_extension(
+            image_plane_shape, context["representation"])
 
         start_frame, _ = self._set_frame_range(image_plane_shape, context)
 
@@ -221,6 +223,7 @@ class ImagePlaneLoader(plugin.Loader):
         cmds.setAttr("{}.imageName".format(image_plane_shape),
                      path,
                      type="string")
+        self._set_use_frame_extension(image_plane_shape, repre_entity)
         for key, value in [
             ("representation", repre_entity["id"]),
             ("project_name", context["project"]["name"]),
@@ -268,6 +271,19 @@ class ImagePlaneLoader(plugin.Loader):
             cmds.setAttr(plug, value)
 
         return start_frame, end_frame
+
+    @staticmethod
+    def _set_use_frame_extension(image_plane_shape, representation):
+        """Use frame numbers for image sequences and movies only.
+
+        With frame extension enabled Maya looks for a frame numbered file,
+        so a single still image would not show.
+        """
+        is_movie = cmds.getAttr(image_plane_shape + ".type") == 2
+        is_sequence = representation["context"].get("frame") is not None
+        cmds.setAttr(
+            image_plane_shape + ".useFrameExtension", is_movie or is_sequence
+        )
 
     @staticmethod
     def create_detached_image_plane(path, camera):
