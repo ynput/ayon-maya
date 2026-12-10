@@ -14,11 +14,11 @@ from maya import cmds  # noqa
 
 class CollectFbxCamera(plugin.MayaInstancePlugin,
                        OptionalPyblishPluginMixin):
-    """Collect cameras and matchmoves for FBX export."""
+    """Collect Camera for FBX export."""
 
     order = pyblish.api.CollectorOrder + 0.2
     label = "Collect Camera for FBX export"
-    families = ["camera", "matchmove"]
+    families = ["camera"]
     optional = False
     input_connections = True
     up_axis = "y"
@@ -69,3 +69,15 @@ class CollectFbxCamera(plugin.MayaInstancePlugin,
         ])
 
         return defs
+
+
+class CollectFbxMatchmove(CollectFbxCamera):
+    """Collect Matchmove for FBX export.
+
+    Separate from `CollectFbxCamera` so FBX for matchmove products is
+    configured on its own: enabling FBX for cameras does not enable it
+    for matchmoves, and vice versa.
+    """
+
+    label = "Collect Matchmove for FBX export"
+    families = ["matchmove"]
