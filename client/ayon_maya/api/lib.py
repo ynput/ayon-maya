@@ -21,7 +21,6 @@ from maya import cmds, mel
 from maya.api import OpenMaya
 
 import ayon_api
-from ayon_api.graphql import GraphQlQuery
 
 from ayon_core.settings import get_project_settings
 from ayon_core.pipeline import (
@@ -2036,12 +2035,44 @@ def get_representation_path_by_project(project_name, repre_entity):
 
 
 # region LOOKDEV
+# Last version of each look product that has an active `ma` representation.
+# Filtering representations on the server instead of querying them per
+# version keeps the query fast for many looks.
+_LOOKS_QUERY = """
+query MayaLooks(
+    $projectName: String!,
+    $folderIds: [String!],
+    $productFilter: String,
+    $representationFilter: String,
+    $after: String
+) {
+  project(name: $projectName) {
+    versions(
+      folderIds: $folderIds,
+      latestOnly: true,
+      productFilter: $productFilter,
+      representationFilter: $representationFilter,
+      first: 1000,
+      after: $after
+    ) {
+      pageInfo { endCursor hasNextPage }
+      edges { node {
+        productId
+        active
+        product { name folderId }
+      } }
+    }
+  }
+}
+"""
+
+
 def list_looks(project_name, folder_ids):
     """Return the look products of the folders that can be assigned in Maya.
 
-    Only products whose last version has both the `ma` look file and the
-    `json` shader relationships are returned, as used by
-    `assign_look_by_version`. Looks published by other hosts are skipped.
+    Only products whose last version is active and has an active `ma`
+    look file are returned, as used by `assign_look_by_version`. Looks
+    published by other hosts are skipped.
 
     Args:
         project_name (str): Project name.
@@ -2056,49 +2087,41 @@ def list_looks(project_name, folder_ids):
     if not folder_ids:
         return []
 
-    query = GraphQlQuery("MayaLooksQuery")
-    project_name_var = query.add_variable("projectName", "String!")
-    folder_ids_var = query.add_variable("folderIds", "[String!]")
-    latest_only_var = query.add_variable("latestOnly", "Boolean")
-    query.set_variable_value("projectName", project_name)
-    query.set_variable_value("folderIds", folder_ids)
-    query.set_variable_value("latestOnly", True)
-
-    project_field = query.add_field("project")
-    project_field.set_filter("name", project_name_var)
-
     # TODO this should filter by 'product_base_types'
     # - can be used only with server version >= 1.14.0
-    products_field = project_field.add_field_with_edges("products")
-    products_field.set_filter("folderIds", folder_ids_var)
-    products_field.set_filter("productTypes", ["look"])
-    for field in ("id", "name", "folderId", "active"):
-        products_field.add_field(field)
-
-    versions_field = products_field.add_field_with_edges("versions")
-    versions_field.set_filter("latestOnly", latest_only_var)
-    versions_field.add_field("active")
-
-    repres_field = versions_field.add_field_with_edges("representations")
-    repres_field.set_filter("names", ["ma", "json"])
-    repres_field.add_field("name")
-    repres_field.add_field("active")
-
-    parsed_data = query.query(ayon_api.get_server_api_connection())
+    variables = {
+        "projectName": project_name,
+        "folderIds": folder_ids,
+        "productFilter": json.dumps({"conditions": [
+            {"key": "product_type", "operator": "in", "value": ["look"]},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "representationFilter": json.dumps({"conditions": [
+            {"key": "name", "operator": "eq", "value": "ma"},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "after": None,
+    }
+    con = ayon_api.get_server_api_connection()
     output = []
-    for product in parsed_data["project"]["products"]:
-        versions = product.pop("versions")
-        if not product.pop("active") or not versions:
-            continue
-        version = versions[0]
-        repre_names = {
-            repre["name"]
-            for repre in version["representations"]
-            if repre["active"]
-        }
-        if version["active"] and repre_names == {"ma", "json"}:
-            output.append(product)
-    return output
+    while True:
+        response = con.query_graphql(_LOOKS_QUERY, variables)
+        if response.errors:
+            raise RuntimeError(
+                f"Failed to query looks: {response.errors}"
+            )
+        versions = response.data["data"]["project"]["versions"]
+        for edge in versions["edges"]:
+            version = edge["node"]
+            if version["active"]:
+                output.append(
+                    {"id": version["productId"], **version["product"]}
+                )
+
+        page_info = versions["pageInfo"]
+        if not page_info["hasNextPage"]:
+            return output
+        variables["after"] = page_info["endCursor"]
 
 
 def assign_look_by_version(nodes, version_id):
