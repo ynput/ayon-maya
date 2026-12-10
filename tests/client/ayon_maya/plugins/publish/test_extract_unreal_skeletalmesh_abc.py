@@ -70,6 +70,21 @@ def _get_stub_modules():
     def nullcontext(*args, **kwargs):
         yield
 
+    def get_all_children(nodes, ignore_intermediate_objects=False):
+        children = set()
+        queue = list(nodes)
+        while queue:
+            for child in cmds.listRelatives(
+                    queue.pop(), children=True, fullPath=True) or []:
+                if (
+                    ignore_intermediate_objects
+                    and cmds.getAttr(child + ".intermediateObject")
+                ):
+                    continue
+                children.add(child)
+                queue.append(child)
+        return children
+
     def get_highest_in_hierarchy(nodes):
         nodes = cmds.ls(nodes, long=True, type="dagNode")
         lookup = set(nodes)
@@ -94,6 +109,7 @@ def _get_stub_modules():
             "evaluation": nullcontext,
             "maintained_selection": nullcontext,
             "suspended_refresh": nullcontext,
+            "get_all_children": get_all_children,
             "get_highest_in_hierarchy": get_highest_in_hierarchy,
         },
         "ayon_maya.api.plugin": {
@@ -164,6 +180,8 @@ class TestExtractUnrealSkeletalMeshAbc(unittest.TestCase):
             "setMembers": [geometry_set, joints_set],
             "geometry": ["|char_GRP|geo_GRP"],
             "joints": ["|char_GRP|root_JNT"],
+            "frameStart": 1,
+            "frameEnd": 1,
         }
 
     def _extract_and_import(self, include_parent_hierarchy):

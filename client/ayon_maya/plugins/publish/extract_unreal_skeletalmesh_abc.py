@@ -4,6 +4,7 @@ import os
 
 from ayon_maya.api.alembic import extract_alembic
 from ayon_maya.api.lib import (
+    get_all_children,
     get_highest_in_hierarchy,
     maintained_selection,
     suspended_refresh,
@@ -25,16 +26,9 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             return
         self.log.debug("Extracting pointcache..")
 
-        geo = cmds.listRelatives(
-            instance.data.get("geometry"),
-            allDescendents=True,
-            fullPath=True) or []
-        joints = cmds.listRelatives(
-            instance.data.get("joints"),
-            allDescendents=True,
-            fullPath=True) or []
-
-        nodes = geo + joints
+        nodes = list(get_all_children(
+            instance.data["geometry"] + instance.data["joints"],
+            ignore_intermediate_objects=True))
 
         attrs = instance.data.get("attr", "").split(";")
         attrs = [value for value in attrs if value.strip()]
@@ -86,8 +80,8 @@ class ExtractUnrealSkeletalMeshAbc(plugin.MayaExtractorPlugin,
             with maintained_selection():
                 cmds.select(nodes, noExpand=True)
                 extract_alembic(file=path,
-                                # startFrame=start,
-                                # endFrame=end,
+                                startFrame=float(instance.data["frameStart"]),
+                                endFrame=float(instance.data["frameEnd"]),
                                 **options)
 
         if "representations" not in instance.data:
