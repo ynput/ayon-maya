@@ -9,7 +9,7 @@ class ScriptsmenuSubmodel(BaseSettingsModel):
     """Item Definition"""
     _isGroup = True
     type: str = SettingsField(title="Type")
-    command: str = SettingsField(title="Command")
+    command: str = SettingsField(title="Command", widget="textarea")
     sourcetype: str = SettingsField(title="Source Type")
     title: str = SettingsField(title="Title")
     tooltip: str = SettingsField(title="Tooltip")
@@ -28,7 +28,7 @@ class ScriptsmenuModel(BaseSettingsModel):
     """Add a custom scripts menu to Maya"""
     _isGroup = True
 
-    name: str = SettingsField(title="Menu Name")
+    name: str = SettingsField("", title="Menu Name")
 
     definition_type: str = SettingsField(
         title="Define menu using",
@@ -75,14 +75,41 @@ DEFAULT_SCRIPTSMENU_SETTINGS = {
     "definition": [
         {
             "type": "action",
-            "command": "import openpype.hosts.maya.api.commands as op_cmds; op_cmds.edit_shader_definitions()",
+            "command": (
+                "import os; from qtpy import QtCore, QtGui; "
+                "QtGui.QDesktopServices.openUrl("
+                "QtCore.QUrl.fromLocalFile(os.environ['AYON_WORKDIR']))"
+            ),
             "sourcetype": "python",
-            "title": "Edit shader name definitions",
-            "tooltip": "Edit shader name definitions used in validation and renaming.",
-            "tags": [
-                "pipeline",
-                "shader"
-            ]
+            "title": "Open Work Directory",
+            "tooltip": "Open the work directory of the current task.",
+            "tags": ["pipeline"]
+        },
+        {
+            "type": "separator",
+            "command": "",
+            "sourcetype": "",
+            "title": "",
+            "tooltip": "",
+            "tags": []
+        },
+        {
+            "type": "action",
+            "command": (
+                "import ayon_api; from maya import cmds; "
+                "from ayon_core.pipeline import get_current_project_name, "
+                "get_current_folder_path; "
+                "folder = ayon_api.get_folder_by_path("
+                "get_current_project_name(), get_current_folder_path()); "
+                "cmds.confirmDialog(title=folder['path'], message=chr(10).join("
+                "f'{key}: {value}' for key, value in "
+                "sorted(folder['attrib'].items()) if value is not None))"
+            ),
+            "sourcetype": "python",
+            "title": "Show Folder Attributes",
+            "tooltip": "Show the AYON attributes of the current folder, "
+                       "like frame range, fps and resolution.",
+            "tags": ["pipeline"]
         }
     ],
     "definition_json": "[]"
