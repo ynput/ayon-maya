@@ -309,16 +309,15 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
             instance.context.data["project_settings"]["maya"]
             ["render_settings"]
         )
-        prefix = render_settings["{}_renderer".format(renderer)][
-            "image_prefix"]
+        prefix = render_settings[f"{renderer}_renderer"]["image_prefix"]
         prefix = prefix.replace("{aov_separator}", aov_separator)
 
         if renderer == "arnold":
             if cmds.getAttr("defaultArnoldDriver.mergeAOVs"):
-                aov_token = "(?:{})".format(cls.R_AOV_TOKEN.pattern)
+                aov_token = f"(?:{cls.R_AOV_TOKEN.pattern})"
                 separator = re.escape(aov_separator)
                 prefix = re.sub(
-                    "{0}{1}|{1}{0}?".format(separator, aov_token),
+                    f"{separator}{aov_token}|{aov_token}{separator}?",
                     "",
                     prefix,
                     flags=re.IGNORECASE
