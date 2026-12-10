@@ -65,8 +65,10 @@ class CollectReview(plugin.MayaInstancePlugin):
             )
 
             # Find the relevant publishing instance in the current context
-            reviewable_inst = next(inst for inst in context
-                                   if inst.name == reviewable_product)
+            reviewable_inst = next(
+                inst for inst in context
+                if inst.data.get("instance_node") == reviewable_product
+            )
             data = reviewable_inst.data
 
             self.log.debug(
