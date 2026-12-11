@@ -72,6 +72,7 @@ INVENTORY_PATH = os.path.join(PLUGINS_DIR, "inventory")
 WORKFILE_BUILD_PATH = os.path.join(PLUGINS_DIR, "workfile_build")
 
 AVALON_CONTAINERS = ":AVALON_CONTAINERS"
+AYON_CONTAINER_ATTR = "AYON_container"
 
 # Track whether the workfile tool is about to save
 _about_to_save = False
@@ -485,7 +486,26 @@ def parse_container(container):
          if it meets all the required metadata.
 
     """
-    data = lib.read(container)
+    if cmds.attributeQuery(AYON_CONTAINER_ATTR, node=container, exists=True):
+        raw = cmds.getAttr(f"{container}.{AYON_CONTAINER_ATTR}")
+        try:
+            data = json.loads(raw) if raw else {}
+        except (TypeError, ValueError):
+            log.warning(
+                "Container '%s' has invalid JSON in '%s'",
+                container,
+                AYON_CONTAINER_ATTR,
+            )
+            return
+        if not isinstance(data, dict):
+            log.warning(
+                "Container '%s' '%s' must be a JSON object",
+                container,
+                AYON_CONTAINER_ATTR,
+            )
+            return
+    else:
+        data = lib.read(container)
 
     required = ["id", "name", "namespace", "loader", "representation"]
     missing = [key for key in required if key not in data]
@@ -510,10 +530,9 @@ def _ls():
     data.
 
     Yields:
-        str: AYON container node name (objectSet)
+        str: AYON container node name
 
     """
-
     def _maya_iterate(iterator):
         """Helper to iterate a maya iterator"""
         while not iterator.isDone():
@@ -525,9 +544,9 @@ def _ls():
         # Backwards compatibility
         AVALON_CONTAINER_ID
     }
+    seen = set()
 
-    # Iterate over all 'set' nodes in the scene to detect whether
-    # they have the ayon container ".id" attribute.
+    # Classic objectSet containers
     fn_dep = om.MFnDependencyNode()
     iterator = om.MItDependencyNodes(om.MFn.kSet)
     for mobject in _maya_iterate(iterator):
@@ -542,7 +561,30 @@ def _ls():
         plug = fn_dep.findPlug("id", True)
         value = plug.asString()
         if value in ids:
-            yield fn_dep.name()
+            node = fn_dep.name()
+            seen.add(node)
+            yield node
+
+    # Directly imprinted JSON containers (e.g. gpuCache shapes)
+    for node_attr in cmds.ls(
+        f"*.{AYON_CONTAINER_ATTR}",
+        recursive=True,
+        long=True,
+    ):
+        node = node_attr.split(".", 1)[0]
+        if node in seen:
+            continue
+        try:
+            if cmds.getAttr(node_attr, type=True) != "string":
+                continue
+            raw = cmds.getAttr(node_attr)
+            data = json.loads(raw) if raw else None
+        except (RuntimeError, ValueError, TypeError):
+            continue
+
+        if isinstance(data, dict) and data.get("id") in ids:
+            seen.add(node)
+            yield node
 
 
 def ls():
@@ -561,6 +603,69 @@ def ls():
         container_data = parse_container(container)
         if container_data:
             yield container_data
+
+
+def imprint_container(
+    container,
+    name,
+    namespace,
+    context,
+    loader=None,
+    as_json=False,
+):
+    data = {
+        "schema": "ayon:container-3.0",
+        "id": AVALON_CONTAINER_ID,
+        "name": name,
+        "namespace": "" if namespace is None else str(namespace),
+        "loader": "" if loader is None else str(loader),
+        "representation": str(context["representation"]["id"]),
+        "project_name": str(context["project"]["name"]),
+    }
+    if as_json:
+        if not cmds.attributeQuery(
+            AYON_CONTAINER_ATTR, node=container, exists=True
+        ):
+            cmds.addAttr(
+                container, longName=AYON_CONTAINER_ATTR, dataType="string"
+            )
+        cmds.setAttr(
+            f"{container}.{AYON_CONTAINER_ATTR}",
+            json.dumps(data),
+            type="string",
+        )
+        return
+
+    for key, value in data.items():
+        cmds.addAttr(container, longName=key, dataType="string")
+        cmds.setAttr(container + "." + key, str(value), type="string")
+
+
+def update_container(container, data):
+    """Update container metadata attributes on `container`."""
+    node = (
+        container["objectName"]
+        if isinstance(container, dict)
+        else container
+    )
+    if cmds.attributeQuery(AYON_CONTAINER_ATTR, node=node, exists=True):
+        raw = cmds.getAttr(f"{node}.{AYON_CONTAINER_ATTR}")
+        try:
+            current = json.loads(raw) if raw else {}
+            if not isinstance(current, dict):
+                current = {}
+        except (TypeError, ValueError):
+            current = {}
+        current.update(data)
+        cmds.setAttr(
+            f"{node}.{AYON_CONTAINER_ATTR}",
+            json.dumps(current),
+            type="string",
+        )
+        return
+
+    for key, value in data.items():
+        lib.set_attribute(key, value, node)
 
 
 @lib.undo_chunk()
@@ -588,19 +693,7 @@ def containerise(name,
 
     """
     container = cmds.sets(nodes, name="%s_%s_%s" % (namespace, name, suffix))
-
-    data = [
-        ("schema", "openpype:container-2.0"),
-        ("id", AVALON_CONTAINER_ID),
-        ("name", name),
-        ("namespace", namespace),
-        ("loader", loader),
-        ("representation", context["representation"]["id"]),
-        ("project_name", context["project"]["name"])
-    ]
-    for key, value in data:
-        cmds.addAttr(container, longName=key, dataType="string")
-        cmds.setAttr(container + "." + key, str(value), type="string")
+    imprint_container(container, name, namespace, context, loader)
 
     main_container = cmds.ls(AVALON_CONTAINERS, type="objectSet")
     if not main_container:
