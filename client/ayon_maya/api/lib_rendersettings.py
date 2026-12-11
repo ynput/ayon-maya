@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Class for handling Render Settings."""
+import re
+
 from ayon_core.lib import Logger
 from ayon_core.settings import get_project_settings
 
@@ -37,6 +39,28 @@ class RenderSettings(object):
             return "vraySettings.fileNamePadding"
         else:
             return "defaultRenderGlobals.extensionPadding"
+
+    @staticmethod
+    def get_arnold_image_prefix(
+        prefix: str, aov_separator: str, merge_aovs: bool
+    ) -> str:
+        """Return Arnold image prefix with the AOV token matching Merge AOVs.
+
+        Merged AOVs must not have an AOV token in the prefix, separate AOVs
+        must have one, otherwise Arnold does not write the AOVs as expected.
+        """
+        aov_token = "(?:%a|<aov>|<renderpass>)"
+        if merge_aovs:
+            escaped_sep = re.escape(aov_separator)
+            return re.sub(
+                f"{escaped_sep}{aov_token}|{aov_token}{escaped_sep}?/?",
+                "",
+                prefix,
+                flags=re.IGNORECASE
+            )
+        if not re.search(aov_token, prefix, flags=re.IGNORECASE):
+            prefix += aov_separator + "<RenderPass>"
+        return prefix
 
     def __init__(self, project_settings=None):
         if not project_settings:
@@ -149,6 +173,8 @@ class RenderSettings(object):
         aovs = arnold_render_presets["aov_list"]
         img_tiled = arnold_render_presets["tiled"]
         multi_exr = arnold_render_presets["multilayer_exr"]
+        img_prefix = self.get_arnold_image_prefix(
+            img_prefix, aov_separator, multi_exr)
         additional_options = arnold_render_presets["additional_options"]
         for aov in aovs:
             if aov in current_aovs and not remove_aovs:

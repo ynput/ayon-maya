@@ -161,6 +161,28 @@ class TestArnoldImagePrefix(unittest.TestCase):
         self.assertEqual(
             prefix, "<Scene>/<RenderLayer>/<RenderLayer>.<RenderPass>")
 
+    def test_merged_aovs_keep_default_prefix(self):
+        prefix = self.apply(
+            "<Scene>/<RenderLayer>/<RenderLayer>", multilayer_exr=True)
+        self.assertEqual(prefix, "<Scene>/<RenderLayer>/<RenderLayer>")
+
+    def test_merged_aovs_remove_aov_token(self):
+        for image_prefix in [
+            "<Scene>/<RenderLayer>/<RenderLayer>{aov_separator}<RenderPass>",
+            "<RenderPass>/<Scene>/<RenderLayer>/<RenderLayer>",
+            "<Scene>/<RenderLayer>/<RenderPass>/<RenderLayer>",
+        ]:
+            with self.subTest(image_prefix=image_prefix):
+                prefix = self.apply(image_prefix, multilayer_exr=True)
+                self.assertEqual(
+                    prefix, "<Scene>/<RenderLayer>/<RenderLayer>")
+
+    def test_separate_aovs_add_aov_token(self):
+        prefix = self.apply(
+            "<Scene>/<RenderLayer>/<RenderLayer>", multilayer_exr=False)
+        self.assertEqual(
+            prefix, "<Scene>/<RenderLayer>/<RenderLayer>.<RenderPass>")
+
 
 def run():
     """Run the tests and return whether they all passed."""
