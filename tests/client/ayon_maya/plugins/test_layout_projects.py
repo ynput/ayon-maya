@@ -7,7 +7,8 @@ element has none, like layouts published before). The server is mocked.
 See: https://github.com/ynput/ayon-maya/issues/209
 
 WARNING: Each test creates a new scene (forcefully), discarding the current
-scene.
+scene. When run in an interactive Maya session with unsaved changes the tests
+refuse to run.
 
 Needs an AYON environment (`ayon_core` and `ayon_maya` importable), the
 tests are skipped without it. Run with `mayapy` from that environment, or
@@ -49,6 +50,9 @@ PLUGINS_DIR = os.path.abspath(os.path.join(
 
 CURRENT_PROJECT = "current_project"
 LIBRARY_PROJECT = "library_project"
+LIBRARY_REPRE = "a" * 32
+CURRENT_REPRE = "b" * 32
+LEGACY_REPRE = "c" * 32
 
 
 def _import_plugin_module(relative_path):
@@ -81,14 +85,22 @@ class FakeServer:
         self, project_name, representation_ids=None, version_ids=None,
         fields=None
     ):
+        ids = (
+            representation_ids
+            if representation_ids is not None
+            else version_ids
+        )
         self.calls.append(
-            ("representations", project_name,
-             set(representation_ids or version_ids)))
+            ("representations", project_name, set(ids or ()))
+        )
         for repre_id in self.repre_ids_by_project.get(project_name, []):
             version_id = "version_" + repre_id
-            if representation_ids and repre_id not in representation_ids:
+            if (
+                representation_ids is not None
+                and repre_id not in representation_ids
+            ):
                 continue
-            if version_ids and version_id not in version_ids:
+            if version_ids is not None and version_id not in version_ids:
                 continue
             yield {
                 "id": repre_id,
@@ -110,6 +122,13 @@ class FakeServer:
             product_id = "product_" + repre_id
             if product_id in product_ids:
                 yield {"id": product_id, "productBaseType": "model"}
+
+
+def _make_server():
+    return FakeServer({
+        LIBRARY_PROJECT: [LIBRARY_REPRE],
+        CURRENT_PROJECT: [CURRENT_REPRE, LEGACY_REPRE],
+    })
 
 
 class FakeInstance:
@@ -146,24 +165,23 @@ def create_container(namespace, repre_id, project_name):
 @requires_ayon
 class TestExtractLayoutProjects(unittest.TestCase):
 
+    @classmethod
+    def setUpClass(cls):
+        if not IS_STANDALONE and cmds.file(query=True, modified=True):
+            raise RuntimeError(
+                "Current scene has unsaved changes. Save or discard them "
+                "before running these tests, as they create new scenes."
+            )
+
     def setUp(self):
         cmds.file(new=True, force=True)
         self.staging_dir = tempfile.mkdtemp(prefix="test_layout_projects_")
         self.addCleanup(shutil.rmtree, self.staging_dir)
 
-    def test_elements_store_their_project(self):
-        library_repre = "a" * 32
-        current_repre = "b" * 32
-        legacy_repre = "c" * 32
-        roots = [
-            create_container("lib_01_", library_repre, LIBRARY_PROJECT),
-            create_container("cur_01_", current_repre, CURRENT_PROJECT),
-            create_container("old_01_", legacy_repre, None),
-        ]
-        server = FakeServer({
-            LIBRARY_PROJECT: [library_repre],
-            CURRENT_PROJECT: [current_repre, legacy_repre],
-        })
+    def tearDown(self):
+        cmds.file(new=True, force=True)
+
+    def _run_extract(self, roots, server):
         instance = FakeInstance(
             "layoutMain",
             {"setMembers": roots, "sampleAtPlayhead": True},
@@ -179,15 +197,25 @@ class TestExtractLayoutProjects(unittest.TestCase):
 
         repre = instance.data["representations"][0]
         with open(os.path.join(repre["stagingDir"], repre["files"])) as f:
-            elements = json.load(f)
+            return json.load(f)
+
+    def test_elements_store_their_project(self):
+        roots = [
+            create_container("lib_01_", LIBRARY_REPRE, LIBRARY_PROJECT),
+            create_container("cur_01_", CURRENT_REPRE, CURRENT_PROJECT),
+            create_container("old_01_", LEGACY_REPRE, None),
+        ]
+        server = _make_server()
+        elements = self._run_extract(roots, server)
+
         project_by_repre = {
             element["representation"]: element["project_name"]
             for element in elements
         }
         self.assertEqual(project_by_repre, {
-            library_repre: LIBRARY_PROJECT,
-            current_repre: CURRENT_PROJECT,
-            legacy_repre: CURRENT_PROJECT,
+            LIBRARY_REPRE: LIBRARY_PROJECT,
+            CURRENT_REPRE: CURRENT_PROJECT,
+            LEGACY_REPRE: CURRENT_PROJECT,
         })
 
         # One query per entity type per project
@@ -198,59 +226,103 @@ class TestExtractLayoutProjects(unittest.TestCase):
             if entity_type == "representations"
         }
         self.assertEqual(repre_calls, {
-            LIBRARY_PROJECT: {library_repre},
-            CURRENT_PROJECT: {current_repre, legacy_repre},
+            LIBRARY_PROJECT: {LIBRARY_REPRE},
+            CURRENT_PROJECT: {CURRENT_REPRE, LEGACY_REPRE},
         })
+
+    def test_missing_repre_does_not_bleed_across_projects(self):
+        roots = [
+            create_container("lib_01_", LIBRARY_REPRE, LIBRARY_PROJECT),
+            create_container("old_01_", LIBRARY_REPRE, None),
+        ]
+        server = FakeServer({LIBRARY_PROJECT: [LIBRARY_REPRE]})
+        elements = self._run_extract(roots, server)
+
+        self.assertEqual(len(elements), 1)
+        self.assertEqual(elements[0]["project_name"], LIBRARY_PROJECT)
+        self.assertEqual(elements[0]["representation"], LIBRARY_REPRE)
+        current_calls = [
+            call for call in server.calls if call[1] == CURRENT_PROJECT
+        ]
+        self.assertEqual(
+            current_calls,
+            [("representations", CURRENT_PROJECT, {LIBRARY_REPRE})],
+        )
 
 
 @requires_ayon
 class TestLayoutLoaderProjects(unittest.TestCase):
 
+    @staticmethod
+    def _get_representation_contexts(project_name, repre_entities):
+        return {
+            repre["id"]: {
+                "project": {"name": project_name},
+                "version": {"id": repre["versionId"]},
+                "representation": repre,
+            }
+            for repre in repre_entities
+        }
+
     def test_elements_resolve_in_their_project(self):
-        library_repre = "a" * 32
-        current_repre = "b" * 32
-        legacy_repre = "c" * 32
-        server = FakeServer({
-            LIBRARY_PROJECT: [library_repre],
-            CURRENT_PROJECT: [current_repre, legacy_repre],
-        })
+        empty_project_repre = "d" * 32
+        server = _make_server()
+        server.repre_ids_by_project[CURRENT_PROJECT].append(
+            empty_project_repre
+        )
         data = [
-            {"version": "version_" + library_repre,
+            {"version": "version_" + LIBRARY_REPRE,
              "project_name": LIBRARY_PROJECT},
-            {"version": "version_" + current_repre,
+            {"version": "version_" + CURRENT_REPRE,
              "project_name": CURRENT_PROJECT},
-            {"version": "version_" + legacy_repre},
+            {"version": "version_" + LEGACY_REPRE},
+            {"version": "version_" + empty_project_repre,
+             "project_name": ""},
             {"instance_name": "no_version"},
         ]
 
-        def get_representation_contexts(project_name, repre_entities):
-            return {
-                repre["id"]: {
-                    "project": {"name": project_name},
-                    "version": {"id": repre["versionId"]},
-                    "representation": repre,
-                }
-                for repre in repre_entities
-            }
-
         loader = load_layout.LayoutLoader()
         with mock.patch.object(load_layout, "ayon_api", server), \
-                mock.patch.object(load_layout, "get_representation_contexts",
-                                  get_representation_contexts):
+                mock.patch.object(
+                    load_layout, "get_representation_contexts",
+                    self._get_representation_contexts):
             result = loader._get_repre_contexts_by_version_id(
                 data, {"project": {"name": CURRENT_PROJECT}}
             )
 
         project_by_version = {
-            version_id: [c["project"]["name"] for c in contexts]
-            for version_id, contexts in result.items()
+            key: [c["project"]["name"] for c in contexts]
+            for key, contexts in result.items()
         }
         self.assertEqual(project_by_version, {
-            "version_" + library_repre: [LIBRARY_PROJECT],
-            "version_" + current_repre: [CURRENT_PROJECT],
-            "version_" + legacy_repre: [CURRENT_PROJECT],
+            (LIBRARY_PROJECT, "version_" + LIBRARY_REPRE): [LIBRARY_PROJECT],
+            (CURRENT_PROJECT, "version_" + CURRENT_REPRE): [CURRENT_PROJECT],
+            (CURRENT_PROJECT, "version_" + LEGACY_REPRE): [CURRENT_PROJECT],
+            (CURRENT_PROJECT, "version_" + empty_project_repre): [
+                CURRENT_PROJECT
+            ],
         })
         self.assertEqual(len(server.calls), 2)
+
+    def test_missing_version_does_not_bleed_across_projects(self):
+        server = FakeServer({LIBRARY_PROJECT: [LIBRARY_REPRE]})
+        data = [
+            {"version": "version_" + LIBRARY_REPRE,
+             "project_name": LIBRARY_PROJECT},
+            {"version": "version_" + LIBRARY_REPRE},
+        ]
+
+        loader = load_layout.LayoutLoader()
+        with mock.patch.object(load_layout, "ayon_api", server), \
+                mock.patch.object(
+                    load_layout, "get_representation_contexts",
+                    self._get_representation_contexts):
+            result = loader._get_repre_contexts_by_version_id(
+                data, {"project": {"name": CURRENT_PROJECT}}
+            )
+
+        self.assertIn((LIBRARY_PROJECT, "version_" + LIBRARY_REPRE), result)
+        self.assertNotIn((CURRENT_PROJECT, "version_" + LIBRARY_REPRE), result)
 
 
 if __name__ == "__main__":
@@ -258,4 +330,6 @@ if __name__ == "__main__":
     if IS_STANDALONE:
         exit_code = 0 if result.wasSuccessful() else 1
         maya.standalone.uninitialize()
+        sys.stdout.flush()
+        sys.stderr.flush()
         os._exit(exit_code)

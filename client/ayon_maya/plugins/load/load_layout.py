@@ -1,8 +1,9 @@
 from __future__ import annotations
+import contextlib
 import math
 import json
 import collections
-from typing import Any, Optional
+from typing import Any
 
 import ayon_api
 from ayon_maya.api import plugin
@@ -45,9 +46,9 @@ class LayoutLoader(plugin.Loader):
 
     def _get_repre_contexts_by_version_id(
         self,
-        data: dict,
+        data: list[dict[str, Any]],
         context: dict
-    ) -> dict[str, list[dict[str, dict]]]:
+    ) -> dict[tuple[str, str], list[dict[str, dict]]]:
         """Fetch all representation contexts for all version ids in data
         at once per project - as optimal query.
 
@@ -77,7 +78,7 @@ class LayoutLoader(plugin.Loader):
             )
             for repre_context in repre_contexts.values():
                 version_id = repre_context["version"]["id"]
-                output[version_id].append(repre_context)
+                output[(project_name, version_id)].append(repre_context)
         return dict(output)
 
     def get_container_root(self, container, element):
@@ -118,7 +119,7 @@ class LayoutLoader(plugin.Loader):
         return root
 
     @staticmethod
-    def _get_loader_name(product_base_type: str) -> Optional[str]:
+    def _get_loader_name(product_base_type: str) -> str | None:
         if product_base_type in {
             "rig", "model", "camera",
             "animation", "staticMesh",
@@ -130,7 +131,8 @@ class LayoutLoader(plugin.Loader):
     def _process_element(
         self,
         element: dict[str, Any],
-        repre_contexts_by_version_id: dict[str, list[dict]]
+        repre_contexts_by_version_id: dict[tuple[str, str], list[dict]],
+        default_project_name: str,
     ) -> list[str]:
         """Load one of the elements from a layout JSON file.
 
@@ -143,8 +145,9 @@ class LayoutLoader(plugin.Loader):
                 f"No version id found in element: {element}")
             return []
 
-        repre_contexts: list[dict] = repre_contexts_by_version_id.get(
-            version_id, []
+        project_name = element.get("project_name") or default_project_name
+        repre_contexts: list[dict] = list(
+            repre_contexts_by_version_id.get((project_name, version_id), [])
         )
         if not repre_contexts:
             self.log.error(
@@ -162,19 +165,18 @@ class LayoutLoader(plugin.Loader):
         repre_contexts.sort(key=_sort_by_preferred_order)
 
         # Get preferred loader
-        loader_name: Optional[str] = element.get("loader")
+        loader_name: str | None = element.get("loader")
         if not loader_name:
-            product_base_type = element.get("product_base_type")
-            if not product_base_type:
-                # Backwards compatibility
-                product_base_type = element.get("product_type")
-                if not product_base_type:
-                    product_base_type = element.get("family")
+            product_base_type = (
+                element.get("product_base_type")
+                or element.get("product_type")
+                or element.get("family")
+            )
             loader_name = self._get_loader_name(product_base_type)
 
         # Find loader plugin
         # TODO: Cache the loaders by name once
-        loader = get_loaders_by_name().get(loader_name, None)
+        loader = get_loaders_by_name().get(loader_name)
         if not loader:
             self.log.error(
                 f"No valid loader '{loader_name}' found for: {element}"
@@ -186,7 +188,7 @@ class LayoutLoader(plugin.Loader):
         # TODO: We should actually figure out from the published data what
         #   representation is actually preferred instead of guessing
         #   a first entry that is compatible with the loader
-        supported_repre_context: Optional[dict[str, dict[str, Any]]] = None
+        supported_repre_context: dict[str, dict[str, Any]] | None = None
         for repre_context in repre_contexts:
             if loader.is_compatible_loader(repre_context):
                 supported_repre_context = repre_context
@@ -204,7 +206,7 @@ class LayoutLoader(plugin.Loader):
         #  from the `Loader.load` call. In Maya ReferenceLoader may return
         #  a list of container nodes (objectSet names) but others may return a
         #  single container node.
-        instance_name: str = element['instance_name']
+        instance_name: str = element["instance_name"]
         result = load_with_repre_context(
             loader,
             repre_context=supported_repre_context,
@@ -225,6 +227,10 @@ class LayoutLoader(plugin.Loader):
             self.set_transformation(container, element)
         return containers
 
+    @staticmethod
+    def _flatten_matrix(matrix: list[list[float]]) -> list[float]:
+        return [value for row in matrix for value in row]
+
     def set_transformation(self, container: str, element: dict[str, Any]):
         """Transform objects in the loaded container.
 
@@ -242,12 +248,10 @@ class LayoutLoader(plugin.Loader):
             return
 
         transform = element["transform_matrix"]
-        # flatten matrix to a list
-        maya_transform_matrix: list[float] = [
-            element for row in transform for element in row
-        ]
-        self._set_transformation_by_matrix(container_root,
-                                           maya_transform_matrix)
+        maya_transform_matrix = self._flatten_matrix(transform)
+        self._set_transformation_by_matrix(
+            container_root, maya_transform_matrix
+        )
 
         instance_name = element["instance_name"]
         for object_data in element.get("object_transform", []):
@@ -270,13 +274,9 @@ class LayoutLoader(plugin.Loader):
                     )
                     continue
                 obj_root = obj_transforms[0]
-                # flatten matrix to a list
-                maya_transform_matrix: list[float] = [
-                    element for row in transform_matrix for element in row
-                ]
+                maya_transform_matrix = self._flatten_matrix(transform_matrix)
                 self._set_transformation_by_matrix(
-                    obj_root,
-                    maya_transform_matrix
+                    obj_root, maya_transform_matrix
                 )
 
     def _set_transformation(self, node: str, transform: dict):
@@ -331,21 +331,32 @@ class LayoutLoader(plugin.Loader):
             scale=[convert_scale[0], convert_scale[2], convert_scale[1]]
         )
 
-    def load(self, context, name, namespace, options):
+    def _load_layout_data(
+        self,
+        context: dict[str, Any],
+    ) -> tuple[
+        list[dict[str, Any]],
+        dict[tuple[str, str], list[dict[str, dict]]],
+    ]:
         path = self.filepath_from_context(context)
         self.log.info(f">>> loading json [ {path} ]")
         with open(path, "r") as fp:
             data = json.load(fp)
 
-        # get the list of representations by using version id
         repre_contexts_by_version_id = self._get_repre_contexts_by_version_id(
             data, context
         )
+        return data, repre_contexts_by_version_id
+
+    def load(self, context, name, namespace, options):
+        data, repre_contexts_by_version_id = self._load_layout_data(context)
+        current_project_name: str = context["project"]["name"]
         containers: list[str] = []
         for element in data:
             loaded_containers = self._process_element(
                 element,
-                repre_contexts_by_version_id
+                repre_contexts_by_version_id,
+                current_project_name,
             )
             containers.extend(loaded_containers)
 
@@ -365,15 +376,8 @@ class LayoutLoader(plugin.Loader):
 
     def update(self, container, context):
         repre_entity = context["representation"]
-        path = self.filepath_from_context(context)
-        self.log.info(f">>> loading json [ {path} ]")
-        with open(path, "r") as fp:
-            data = json.load(fp)
-
-        # get the list of representations by using version id
-        repre_contexts_by_version_id = self._get_repre_contexts_by_version_id(
-            data, context
-        )
+        data, repre_contexts_by_version_id = self._load_layout_data(context)
+        current_project_name: str = context["project"]["name"]
 
         container_node: str = container["objectName"]
 
@@ -399,7 +403,9 @@ class LayoutLoader(plugin.Loader):
             else:
                 # Load new elements and add them to container
                 loaded_containers = self._process_element(
-                    element, repre_contexts_by_version_id
+                    element,
+                    repre_contexts_by_version_id,
+                    current_project_name,
                 )
                 cmds.sets(loaded_containers, add=container_node)
 
@@ -414,14 +420,12 @@ class LayoutLoader(plugin.Loader):
         self.update(container, context)
 
     def remove(self, container):
-        container_node: str = container['objectName']
+        container_node: str = container["objectName"]
         members = cmds.sets(container_node, query=True)
         cmds.lockNode(members, lock=False)
         cmds.delete([container_node] + members)
         # Clean up the namespace
-        try:
+        with contextlib.suppress(RuntimeError):
             cmds.namespace(
-                removeNamespace=container['namespace'],
+                removeNamespace=container["namespace"],
                 deleteNamespaceContent=True)
-        except RuntimeError:
-            pass
