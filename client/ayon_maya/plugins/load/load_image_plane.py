@@ -1,3 +1,5 @@
+import os
+
 from ayon_maya.api.lib import (
     get_container_members,
     namespaced,
@@ -87,7 +89,7 @@ class ImagePlaneLoader(plugin.Loader):
     product_types = product_base_types
     label = "Load imagePlane"
     representations = {"*"}
-    extensions = {"mov", "mp4", "exr", "png", "jpg", "jpeg"}
+    extensions = {"mov", "exr", "png", "jpg", "jpeg"}
     icon = "image"
     color = "orange"
 
@@ -137,12 +139,18 @@ class ImagePlaneLoader(plugin.Loader):
             pass
 
         # Create image plane
+        path = self.filepath_from_context(context)
         with namespaced(namespace):
             # Create inside the namespace
-            image_plane_transform, image_plane_shape = cmds.imagePlane(
-                fileName=self.filepath_from_context(context),
-                camera=camera
-            )
+            if cmds.camera(camera, query=True, orthographic=True):
+                image_plane_transform, image_plane_shape = (
+                    self.create_detached_image_plane(path, camera)
+                )
+            else:
+                image_plane_transform, image_plane_shape = cmds.imagePlane(
+                    fileName=path,
+                    camera=camera
+                )
 
         # Set colorspace
         colorspace = self.get_colorspace(context["representation"])
@@ -154,24 +162,18 @@ class ImagePlaneLoader(plugin.Loader):
             cmds.setAttr("{}.colorSpace".format(image_plane_shape),
                          colorspace, type="string")
 
-        # Set offset frame range
-        start_frame = cmds.playbackOptions(query=True, min=True)
-        end_frame = cmds.playbackOptions(query=True, max=True)
-
         for attr, value in {
             "depth": image_plane_depth,
-            "frameOffset": 0,
-            "frameIn": start_frame,
-            "frameOut": end_frame,
-            "frameCache": end_frame,
             "useFrameExtension": True
         }.items():
             plug = "{}.{}".format(image_plane_shape, attr)
             cmds.setAttr(plug, value)
 
-        movie_representations = {"mov", "preview"}
-        if context["representation"]["name"] in movie_representations:
-            cmds.setAttr(image_plane_shape + ".type", 2)
+        self._set_type(image_plane_shape, path)
+        self._set_use_frame_extension(
+            image_plane_shape, context["representation"])
+
+        start_frame, _ = self._set_frame_range(image_plane_shape, context)
 
         # Ask user whether to use sequence or still image.
         if context["representation"]["name"] == "exr":
@@ -210,7 +212,6 @@ class ImagePlaneLoader(plugin.Loader):
         )
 
     def update(self, container, context):
-        folder_entity = context["folder"]
         repre_entity = context["representation"]
 
         members = get_container_members(container)
@@ -222,6 +223,8 @@ class ImagePlaneLoader(plugin.Loader):
         cmds.setAttr("{}.imageName".format(image_plane_shape),
                      path,
                      type="string")
+        self._set_type(image_plane_shape, path)
+        self._set_use_frame_extension(image_plane_shape, repre_entity)
         for key, value in [
             ("representation", repre_entity["id"]),
             ("project_name", context["project"]["name"]),
@@ -237,18 +240,99 @@ class ImagePlaneLoader(plugin.Loader):
             cmds.setAttr("{}.colorSpace".format(image_plane_shape),
                          colorspace, type="string")
 
-        # Set frame range.
-        start_frame = folder_entity["attrib"]["frameStart"]
-        end_frame = folder_entity["attrib"]["frameEnd"]
+        self._set_frame_range(image_plane_shape, context)
+
+    def _set_frame_range(self, image_plane_shape, context):
+        """Set the image plane to the loaded media's frame range.
+
+        The range includes handles, so the handle frames show too. It comes
+        from the version, or from the folder when the version has none.
+
+        Returns:
+            tuple[int, int]: The start and end frame, including handles.
+        """
+        attrib = context["version"]["attrib"]
+        if attrib.get("frameStart") is None or attrib.get("frameEnd") is None:
+            attrib = context["folder"]["attrib"]
+        start_frame = attrib["frameStart"] - (attrib.get("handleStart") or 0)
+        end_frame = attrib["frameEnd"] + (attrib.get("handleEnd") or 0)
+
+        # Movie frames are numbered from 1, image sequence frames by name.
+        frame_offset = 0
+        if cmds.getAttr("{}.type".format(image_plane_shape)) == 2:
+            frame_offset = 1 - start_frame
 
         for attr, value in (
-            ("frameOffset", 0),
+            ("frameOffset", frame_offset),
             ("frameIn", start_frame),
             ("frameOut", end_frame),
             ("frameCache", end_frame),
         ):
             plug = "{}.{}".format(image_plane_shape, attr)
             cmds.setAttr(plug, value)
+
+        return start_frame, end_frame
+
+    def _set_type(self, image_plane_shape, path):
+        """Set the image plane to show a movie or an image (sequence)."""
+        is_movie = os.path.splitext(path)[1].lower() in {".mov", ".mp4"}
+        cmds.setAttr("{}.type".format(image_plane_shape), 2 if is_movie else 0)
+
+    @staticmethod
+    def _set_use_frame_extension(image_plane_shape, representation):
+        """Use frame numbers for image sequences and movies only.
+
+        With frame extension enabled Maya looks for a frame numbered file,
+        so a single still image would not show.
+        """
+        is_movie = cmds.getAttr(image_plane_shape + ".type") == 2
+        is_sequence = representation["context"].get("frame") is not None
+        cmds.setAttr(
+            image_plane_shape + ".useFrameExtension", is_movie or is_sequence
+        )
+
+    @staticmethod
+    def create_detached_image_plane(path, camera):
+        """Create an image plane in the scene, facing an orthographic camera.
+
+        Matches Maya's own image plane creation for orthographic cameras:
+        the image plane is not attached to the camera, sized to the camera's
+        orthographic width and rotated like the camera. For cameras other
+        than the default top, front and side views it is also placed just in
+        front of the camera.
+
+        Returns:
+            tuple[str, str]: The image plane transform and shape.
+        """
+        width = cmds.camera(camera, query=True, orthographicWidth=True)
+        transform, shape = cmds.imagePlane(
+            width=width,
+            height=width,
+            lookThrough=camera
+        )
+        cmds.setAttr(shape + ".imageName", path, type="string")
+        camera_transform = cmds.listRelatives(
+            camera, parent=True, fullPath=True)[0]
+        cmds.xform(
+            transform,
+            worldSpace=True,
+            rotation=cmds.xform(
+                camera_transform, query=True, worldSpace=True, rotation=True)
+        )
+        if not cmds.camera(camera, query=True, startupCamera=True):
+            cmds.xform(
+                transform,
+                worldSpace=True,
+                translation=cmds.xform(
+                    camera_transform,
+                    query=True,
+                    worldSpace=True,
+                    translation=True
+                )
+            )
+            # Place it in front of the camera, like Maya does
+            cmds.move(0, 0, -5, transform, relative=True, objectSpace=True)
+        return transform, shape
 
     def switch(self, container, context):
         self.update(container, context)

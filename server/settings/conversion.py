@@ -1,5 +1,29 @@
 from typing import Any
 
+from semver import VersionInfo
+
+
+def _convert_include_handles_render_0_6_17(overrides):
+    """Render range got its own include handles settings in 0.6.17.
+
+    The previous settings were used for both playback and render range.
+    """
+    include_handles = overrides.get("include_handles")
+    if not include_handles:
+        return
+
+    if (
+        "include_handles_default" in include_handles
+        and "include_handles_render_default" not in include_handles
+    ):
+        include_handles["include_handles_render_default"] = (
+            include_handles["include_handles_default"]
+        )
+
+    for item in include_handles.get("per_task_type", []):
+        if "include_handles" in item and "include_handles_render" not in item:
+            item["include_handles_render"] = item["include_handles"]
+
 
 def _convert_use_cbid_workflow_0_6_15(overrides):
     """`use_cbid_workflow` changed from a boolean to an enum in 0.6.15"""
@@ -114,10 +138,14 @@ def convert_settings_overrides(
     source_version: str,
     overrides: dict[str, Any],
 ) -> dict[str, Any]:
+    version = VersionInfo.parse(source_version).finalize_version()
     _convert_dirmap_0_4_3(overrides)
-    _convert_redshift_render_settings_gi_0_4_4(overrides)
+    if version < VersionInfo.parse("0.4.6"):
+        _convert_redshift_render_settings_gi_0_4_4(overrides)
     _convert_scene_units(overrides)
     _convert_workfile_builder_0_6_0(overrides)
     _convert_product_base_types_0_6_0(overrides)
     _convert_use_cbid_workflow_0_6_15(overrides)
+    if version < VersionInfo.parse("0.6.17"):
+        _convert_include_handles_render_0_6_17(overrides)
     return overrides

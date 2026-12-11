@@ -105,7 +105,7 @@ class RenderSettings(object):
         pixel_aspect: float = task_attributes["pixelAspect"]
         if renderer == "arnold":
             # set renderer settings for Arnold from project settings
-            self._set_arnold_settings()
+            self._set_arnold_settings(aov_separator)
 
         if renderer == "vray":
             self._set_vray_settings(width, height, pixel_aspect, aov_separator)
@@ -121,7 +121,7 @@ class RenderSettings(object):
             self._set_renderman_settings(aov_separator)
         self._set_default_render_resolution(width, height, pixel_aspect)
 
-    def _set_arnold_settings(self):
+    def _set_arnold_settings(self, aov_separator: str):
         """Sets settings for Arnold."""
         from mtoa.core import createOptions  # noqa
         from mtoa.aovs import AOVInterface  # noqa
@@ -144,7 +144,8 @@ class RenderSettings(object):
             AOVInterface().removeAOVs(current_aovs)
         mel.eval("unifiedRenderGlobalsRevertToDefault")
         img_ext = arnold_render_presets["image_format"]
-        img_prefix = arnold_render_presets["image_prefix"]
+        img_prefix = arnold_render_presets["image_prefix"].replace(
+            "{aov_separator}", aov_separator)
         aovs = arnold_render_presets["aov_list"]
         img_tiled = arnold_render_presets["tiled"]
         multi_exr = arnold_render_presets["multilayer_exr"]

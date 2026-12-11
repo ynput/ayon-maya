@@ -13,6 +13,10 @@ The node ids are auto-generated on scene save, and thus the easiest fix is to
 save your scene again.
 
 After that restart publishing with Reload button.
+
+Referenced nodes don't get ids on save and 'Regenerate UUIDs' skips them,
+because that would add reference edits to loaded content. Import the
+reference instead, so the nodes are part of your scene.
 </description>
 <detail>
 ### How could this happen?

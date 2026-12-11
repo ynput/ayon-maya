@@ -190,6 +190,7 @@ class LayoutLoader(plugin.Loader):
         for repre_context in repre_contexts:
             if loader.is_compatible_loader(repre_context):
                 supported_repre_context = repre_context
+                break
 
         if not supported_repre_context:
             self.log.error(

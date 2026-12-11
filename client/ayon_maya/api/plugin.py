@@ -20,6 +20,7 @@ from ayon_core.pipeline import (
     get_current_project_name,
     publish,
 )
+from ayon_core.pipeline.create import TaskNotSetError, TemplateFillError
 from ayon_core.pipeline.entity_uri import parse_ayon_entity_uri
 from ayon_core.pipeline.load import LoadError
 from ayon_core.settings import get_project_settings
@@ -522,6 +523,7 @@ class RenderlayerCreator(Creator, MayaCreatorBase):
             return
 
         host_name = self.create_context.host_name
+        project_name = self.create_context.get_current_project_name()
         rs = renderSetup.instance()
         layers = rs.getRenderLayers()
         fallback_product_type = None
@@ -533,12 +535,31 @@ class RenderlayerCreator(Creator, MayaCreatorBase):
             layer_instance_node = self.find_layer_instance_node(layer)
             if layer_instance_node:
                 data = self.read_instance_node(layer_instance_node)
+                if data.get("variant") != layer.name():
+                    folder_path = data.get("folderPath")
+                    try:
+                        data["productName"] = self.get_product_name(
+                            project_name,
+                            self.create_context.get_folder_entity(folder_path),
+                            self.create_context.get_task_entity(
+                                folder_path, data.get("task")
+                            ),
+                            layer.name(),
+                            host_name,
+                            product_type=data.get("productType"),
+                        )
+                        data["variant"] = layer.name()
+                    except (TaskNotSetError, TemplateFillError):
+                        self.log.warning(
+                            "Unable to rename product '%s' to renderlayer "
+                            "name '%s' because its folder or task is invalid.",
+                            data.get("productName"), layer.name()
+                        )
                 instance = CreatedInstance.from_existing(data, creator=self)
             else:
                 # No existing scene instance node for this layer. Note that
                 # this instance will not have the `instance_node` data yet
                 # until it's been saved/persisted at least once.
-                project_name = self.create_context.get_current_project_name()
                 folder_entity = self.create_context.get_current_folder_entity()
                 folder_path: str = folder_entity["path"]
                 task_entity = self.create_context.get_current_task_entity()
