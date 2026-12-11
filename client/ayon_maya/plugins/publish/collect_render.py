@@ -9,7 +9,6 @@ Requires:
     instance    -> families
 
     context     -> currentFile
-    context     -> user
 
 Provides:
     instance    -> label
@@ -23,8 +22,6 @@ Provides:
     instance    -> renderer
     instance    -> family
     instance    -> folderPath
-    instance    -> time
-    instance    -> author
     instance    -> source
     instance    -> expectedFiles
     instance    -> resolutionWidth
@@ -37,7 +34,6 @@ import os
 import platform
 
 import pyblish.api
-from ayon_core.lib import get_formatted_current_time
 from ayon_core.pipeline import KnownPublishError
 from ayon_maya.api import lib
 from ayon_maya.api.lib_renderproducts import (
@@ -258,10 +254,6 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
                 "currentRenderer", layer=layer_name).lower(),
             "setMembers": layer._getLegacyNodeName(),  # legacy renderlayer
             "renderlayer": layer_name,
-
-            # todo: is `time` and `author` still needed?
-            "time": get_formatted_current_time(),
-            "author": context.data["user"],
 
             # Add source to allow tracing back to the scene from
             # which was submitted originally

@@ -2,7 +2,6 @@
 """Collect Vray Scene and prepare it for extraction and publishing."""
 import pyblish.api
 
-from ayon_core.lib import get_formatted_current_time
 from ayon_maya.api import lib
 from ayon_maya.api import plugin
 
@@ -86,8 +85,6 @@ class CollectVrayScene(plugin.MayaInstancePlugin):
             "productBaseType": product_base_type,
             "family": product_base_type,
             "families": [product_base_type],
-            "time": get_formatted_current_time(),
-            "author": context.data["user"],
             # Add source to allow tracing back to the scene from
             # which was submitted originally
             "source": context.data["currentFile"].replace("\\", "/"),
