@@ -51,8 +51,9 @@ class RenderSettings(object):
         """
         aov_token = "(?:%a|<aov>|<renderpass>)"
         if merge_aovs:
+            escaped_sep = re.escape(aov_separator)
             return re.sub(
-                "{0}{1}|{1}{0}?/?".format(re.escape(aov_separator), aov_token),
+                f"{escaped_sep}{aov_token}|{aov_token}{escaped_sep}?/?",
                 "",
                 prefix,
                 flags=re.IGNORECASE
