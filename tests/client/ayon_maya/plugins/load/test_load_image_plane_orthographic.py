@@ -98,7 +98,9 @@ class TestImagePlaneOrthographic(unittest.TestCase):
         context = {
             "folder": {"name": "sh010", "attrib": {}},
             "version": {"attrib": {"frameStart": 1001, "frameEnd": 1100}},
-            "representation": {"name": "png", "data": {}},
+            "representation": {
+                "name": "png", "context": {"ext": "png"}, "data": {}
+            },
         }
         transform, shape = self.loader.load(
             context, "plateMain", None, {"camera": camera})
