@@ -80,7 +80,7 @@ class CollectReview(plugin.MayaInstancePlugin):
             else:
                 data['families'] = review_families
 
-            data["cameras"] = cameras
+            data["review_cameras"] = cameras
             data['review_camera'] = camera
             data['frameStartFtrack'] = instance.data["frameStartHandle"]
             data['frameEndFtrack'] = instance.data["frameEndHandle"]
@@ -125,7 +125,7 @@ class CollectReview(plugin.MayaInstancePlugin):
                 self.log.debug("Existing products found, keep legacy name.")
                 instance.data["productName"] = legacy_product_name
 
-            instance.data["cameras"] = cameras
+            instance.data["review_cameras"] = cameras
             instance.data['review_camera'] = camera
             instance.data['frameStartFtrack'] = \
                 instance.data["frameStartHandle"]
