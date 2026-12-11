@@ -49,6 +49,22 @@ from ayon_core.pipeline.workfile.lock_workfile import (
     is_workfile_locked,
     is_workfile_lock_enabled
 )
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.host import ITaskInUseHost
+    from ayon_core.pipeline.workfile.task_usage import (
+        install_task_usage_tracker,
+        uninstall_task_usage_tracker,
+    )
+    HAS_TASK_IN_USE = True
+except ImportError:
+    class ITaskInUseHost:
+        """Interface is not available in older ayon-core versions."""
+
+    HAS_TASK_IN_USE = False
+
 from ayon_maya import MAYA_ROOT_DIR
 from ayon_maya.lib import create_workspace_mel
 
@@ -77,7 +93,9 @@ AVALON_CONTAINERS = ":AVALON_CONTAINERS"
 _about_to_save = False
 
 
-class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
+class MayaHost(
+    HostBase, IWorkfileHost, ILoadHost, IPublishHost, ITaskInUseHost
+):
     name = "maya"
 
     def __init__(self):
@@ -128,6 +146,11 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         self._register_callbacks()
 
         menu.install(project_settings)
+        if HAS_TASK_IN_USE:
+            # Maya does not call 'atexit' callbacks on exit
+            register_event_callback(
+                "before.close", uninstall_task_usage_tracker
+            )
 
         register_event_callback("save", on_save)
         register_event_callback("open", on_open)
@@ -353,6 +376,11 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def on_init_end(self):
         self.app_launch_completed = True
+
+        # Workfile opened on launch is open at this point, the notice can
+        #   offer to save a new version of it
+        if HAS_TASK_IN_USE and not lib.IS_HEADLESS:
+            install_task_usage_tracker(self)
 
         # If we haven't opened a file on launch, then allow to trigger
         # app launch template builder
