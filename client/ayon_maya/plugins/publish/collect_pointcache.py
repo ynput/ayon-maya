@@ -11,21 +11,18 @@ class CollectPointcache(plugin.MayaInstancePlugin):
     label = "Collect Pointcache"
 
     def process(self, instance):
-        if instance.data.get("farm"):
-            instance.data["families"].append("publish.farm")
-
         proxy_set = None
         for node in cmds.ls(instance.data["setMembers"],
                             exactType="objectSet"):
             # Find proxy_SET objectSet in the instance for proxy meshes
             if node.endswith("proxy_SET"):
+                proxy_set = node
                 members = cmds.sets(node, query=True)
                 if members is None:
                     self.log.debug("Skipped empty proxy_SET: \"%s\" " % node)
-                    continue
+                    break
                 self.log.debug("Found proxy set: {}".format(node))
 
-                proxy_set = node
                 instance.data["proxy"] = []
                 instance.data["proxyRoots"] = []
                 for member in members:
@@ -34,7 +31,8 @@ class CollectPointcache(plugin.MayaInstancePlugin):
                         cmds.ls(member, long=True)
                     )
                     instance.data["proxy"].extend(
-                        cmds.listRelatives(member, shapes=True, fullPath=True)
+                        cmds.listRelatives(
+                            member, shapes=True, fullPath=True) or []
                     )
                 self.log.debug(
                     "Found proxy members: {}".format(instance.data["proxy"])

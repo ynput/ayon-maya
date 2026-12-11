@@ -10,6 +10,21 @@ def aov_separators_enum():
     ]
 
 
+def render_target_enum():
+    return [
+        {"value": "local", "label": "Local machine rendering"},
+        {"value": "local_no_render", "label": "Use existing frames (local)"},
+        {"value": "farm", "label": "Farm Rendering"},
+    ]
+
+
+def local_render_method_enum():
+    return [
+        {"value": "batch_render", "label": "Batch Render"},
+        {"value": "render_sequence", "label": "Render Sequence"},
+    ]
+
+
 def arnold_image_format_enum():
     """Return enumerator for Arnold output formats."""
     return [
@@ -287,12 +302,27 @@ class AdditionalOptionsModel(BaseSettingsModel):
     value: str = SettingsField("", title="Value")
 
 
+class MayaHardwareSettingsModel(BaseSettingsModel):
+    image_prefix: str = SettingsField("", title="Image prefix template")
+
+
 class ArnoldSettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
     image_format: str = SettingsField(
+        "",
         enum_resolver=arnold_image_format_enum, title="Output Image Format")
-    multilayer_exr: bool = SettingsField(title="Multilayer (exr)")
-    tiled: bool = SettingsField(title="Tiled (tif, exr)")
+    multilayer_exr: bool = SettingsField(False, title="Multilayer (exr)")
+    tiled: bool = SettingsField(
+        False,
+        title="Tiled EXR",
+        description=(
+            "Write tiled EXRs instead of scanline EXRs. Tiled EXRs help to "
+            "read parts of very large images; compositing apps like Nuke "
+            "read scanline EXRs faster. Render instances can convert tiled "
+            "EXRs to scanline on farm publish with 'Convert EXR To "
+            "Scanline'."
+        )
+    )
     aov_list: list[str] = SettingsField(
         default_factory=list,
         enum_resolver=arnold_aov_list_enum,
@@ -309,9 +339,10 @@ class ArnoldSettingsModel(BaseSettingsModel):
 
 
 class VraySettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
     # engine was str because of JSON limitation (key must be string)
     engine: str = SettingsField(
+        "",
         enum_resolver=lambda: [
             {"label": "V-Ray", "value": "1"},
             {"label": "V-Ray GPU", "value": "2"}
@@ -319,6 +350,7 @@ class VraySettingsModel(BaseSettingsModel):
         title="Production Engine"
     )
     image_format: str = SettingsField(
+        "",
         enum_resolver=vray_image_output_enum,
         title="Output Image Format"
     )
@@ -338,23 +370,37 @@ class VraySettingsModel(BaseSettingsModel):
 
 
 class RedshiftSettingsModel(BaseSettingsModel):
-    image_prefix: str = SettingsField(title="Image prefix template")
+    image_prefix: str = SettingsField("", title="Image prefix template")
     # both engines are using the same enumerator,
     #   both were originally str because of JSON limitation.
+    gi_enabled: bool = SettingsField(
+        False,
+        title="Enable Global Illumination"
+    )
     primary_gi_engine: str = SettingsField(
+        "",
         enum_resolver=redshift_primary_gi_engine_enum,
-        title="Primary GI Engine"
+        title="Primary GI Engine",
+        description="Set the Primary GI engine. "
+                    "If `None` it is not managed by AYON."
     )
     secondary_gi_engine: str = SettingsField(
+        "",
         enum_resolver=redshift_secondary_gi_engine_enum,
-        title="Secondary GI Engine"
+        title="Secondary GI Engine",
+        description="Set the Secondary GI engine. "
+                    "If `None` it is not managed by AYON."
     )
     image_format: str = SettingsField(
+        "",
         enum_resolver=redshift_image_output_enum,
         title="Output Image Format"
     )
-    multipart_exr: bool = SettingsField(title="Multipart (exr)")
-    force_combine: bool = SettingsField(title="Force combine beauty and AOVs")
+    multipart_exr: bool = SettingsField(False, title="Multipart (exr)")
+    force_combine: bool = SettingsField(
+        False,
+        title="Force combine beauty and AOVs"
+    )
     aov_list: list[str] = SettingsField(
         default_factory=list,
         enum_resolver=redshift_aov_list_enum,
@@ -430,12 +476,15 @@ class RendermanSettingsModel(BaseSettingsModel):
 
 class RenderSettingsModel(BaseSettingsModel):
     apply_render_settings: bool = SettingsField(
+        False,
         title="Apply Render Settings on creation"
     )
     default_render_image_folder: str = SettingsField(
+        "",
         title="Default render image folder"
     )
     enable_all_lights: bool = SettingsField(
+        False,
         title="Include all lights in Render Setup Layers by default"
     )
     aov_separator: str = SettingsField(
@@ -444,9 +493,26 @@ class RenderSettingsModel(BaseSettingsModel):
         enum_resolver=aov_separators_enum
     )
     reset_current_frame: bool = SettingsField(
+        False,
         title="Reset Current Frame")
     remove_aovs: bool = SettingsField(
+        False,
         title="Remove existing AOVs")
+    render_target: str = SettingsField(
+        "farm",
+        title="Default Render Target",
+        enum_resolver=render_target_enum,
+        conditional_enum=True,
+    )
+    local: str = SettingsField(
+        "batch_render",
+        title="Default Local Render Method",
+        description=(
+            "Default 'Local render method' for new instances when "
+            "Render target is 'Local machine rendering'."
+        ),
+        enum_resolver=local_render_method_enum,
+    )
     arnold_renderer: ArnoldSettingsModel = SettingsField(
         default_factory=ArnoldSettingsModel,
         title="Arnold Renderer")
@@ -459,6 +525,10 @@ class RenderSettingsModel(BaseSettingsModel):
     renderman_renderer: RendermanSettingsModel = SettingsField(
         default_factory=RendermanSettingsModel,
         title="Renderman Renderer")
+    mayahardware2_renderer: MayaHardwareSettingsModel = SettingsField(
+        default_factory=MayaHardwareSettingsModel,
+        title="Maya Hardware 2.0 Renderer"
+    )
 
 
 DEFAULT_RENDER_SETTINGS = {
@@ -468,8 +538,10 @@ DEFAULT_RENDER_SETTINGS = {
     "aov_separator": "underscore",
     "reset_current_frame": False,
     "remove_aovs": False,
+    "render_target": "farm",
+    "local": "batch_render",
     "arnold_renderer": {
-        "image_prefix": "<Scene>/<RenderLayer>/<RenderLayer>_<RenderPass>",
+        "image_prefix": "<Scene>/<RenderLayer>/<RenderLayer>",
         "image_format": "exr",
         "multilayer_exr": True,
         "tiled": True,
@@ -485,6 +557,7 @@ DEFAULT_RENDER_SETTINGS = {
     },
     "redshift_renderer": {
         "image_prefix": "<Scene>/<RenderLayer>/<RenderLayer>",
+        "gi_enabled": False,
         "primary_gi_engine": "0",
         "secondary_gi_engine": "0",
         "image_format": "exr",
@@ -502,5 +575,8 @@ DEFAULT_RENDER_SETTINGS = {
         "cryptomatte_dir": "<imagedir>/<layer>{aov_separator}cryptomatte.<f4>.<ext>",
         "watermark_dir": "<imagedir>/<layer>{aov_separator}watermarkFilter.<f4>.<ext>",
         "additional_options": []
+    },
+    "mayahardware2_renderer":{
+        "image_prefix": "<Scene>/<RenderLayer>/<RenderLayer>",
     }
 }

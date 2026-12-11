@@ -13,7 +13,7 @@ Requires:
 
 Provides:
     instance    -> label
-    instance    -> subset
+    instance    -> productName
     instance    -> attachTo
     instance    -> setMembers
     instance    -> publish
@@ -22,7 +22,7 @@ Provides:
     instance    -> byFrameStep
     instance    -> renderer
     instance    -> family
-    instance    -> asset
+    instance    -> folderPath
     instance    -> time
     instance    -> author
     instance    -> source
@@ -84,14 +84,18 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
         sets = cmds.sets(objset, query=True) or []
         attach_to = []
         for s in sets:
-            if not cmds.attributeQuery("productType", node=s, exists=True):
+            if not cmds.attributeQuery(
+                "productBaseType", node=s, exists=True
+            ):
                 continue
 
             attach_to.append(
                 {
                     "version": None,  # we need integrator for that
                     "productName": s,
-                    "productType": cmds.getAttr("{}.productType".format(s)),
+                    "productBaseType": cmds.getAttr(
+                        f"{s}.productBaseType"
+                    ),
                 }
             )
             self.log.debug(" -> attach render to: {}".format(s))
@@ -116,6 +120,7 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
         expected_files = []
         multipart = False
         for product in render_products:
+            self.log.debug(f"Getting render product: {product}")
             if product.multipart:
                 multipart = True
             product_name = product.productName
@@ -222,10 +227,16 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
             "Publish meta path: {}".format(common_publish_meta_path)
         )
 
+        # Collect Render Target
+        creator_attribute = instance.data["creator_attributes"]
+        farm_render: bool = (
+            creator_attribute.get("render_target", "farm") == "farm"
+        )
+
         # Get layer specific settings, might be overrides
         colorspace_data = lib.get_color_management_preferences()
         data = {
-            "farm": True,
+            "farm": farm_render,
             "attachTo": attach_to,
 
             "multipartExr": multipart,
@@ -293,10 +304,18 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
             self.log.debug(data["rrPathName"])
 
         if self.sync_workfile_version:
-            data["version"] = context.data["version"]
-            for _instance in context:
-                if _instance.data["productType"] == "workfile":
-                    _instance.data["version"] = context.data["version"]
+            version = context.data.get("version")
+            if version is None:
+                self.log.warning(
+                    "Unable to sync workfile version because no context "
+                    "version was found. Make sure the workfile is saved "
+                    "with a version number in its name."
+                )
+            else:
+                data["version"] = version
+                for _instance in context:
+                    if _instance.data["productBaseType"] == "workfile":
+                        _instance.data["version"] = version
 
         # Define nice label
         label = "{0} ({1})".format(layer_name, instance.data["folderPath"])

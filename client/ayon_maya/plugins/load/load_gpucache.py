@@ -1,15 +1,18 @@
 import maya.cmds as cmds
 from ayon_core.settings import get_project_settings
+from ayon_maya.api.lib import set_attribute
 from ayon_maya.api.pipeline import imprint_container
 from ayon_maya.api import plugin
-from ayon_maya.api.plugin import get_load_color_for_product_type
+from ayon_maya.api.plugin import get_load_color_for_product_base_type
 
 
 class GpuCacheLoader(plugin.Loader):
     """Load Alembic as gpuCache"""
 
-    product_types = {"model", "animation", "proxyAbc", "pointcache"}
-    representations = {"abc", "gpu_cache"}
+    product_base_types = {"model", "animation", "proxyAbc", "pointcache"}
+    product_types = product_base_types
+    representations = {"*"}
+    extensions = {"abc"}
 
     label = "Load Gpu Cache"
     order = -5
@@ -32,7 +35,7 @@ class GpuCacheLoader(plugin.Loader):
         # Colorize root transform
         project_name = context["project"]["name"]
         settings = get_project_settings(project_name)
-        color = get_load_color_for_product_type("model", settings)
+        color = get_load_color_for_product_base_type("model", settings)
         if color is not None:
             red, green, blue = color
             cmds.setAttr(transform + ".useOutlinerColor", 1)
@@ -44,6 +47,12 @@ class GpuCacheLoader(plugin.Loader):
         path = self.filepath_from_context(context)
         cmds.setAttr(cache + '.cacheFileName', path, type="string")
         cmds.setAttr(cache + '.cacheGeomPath', "|", type="string")    # root
+        if cmds.attributeQuery("aiNamespace", node=cache, exists=True):
+            # Set Arnold namespace attribute to ensure shaders are loaded uniquely
+            # when a gpu cache is loaded multiple times
+            cmds.setAttr(
+                cache + ".aiNamespace", namespace or transform, type="string"
+            )
 
         imprint_container(
             cache,
@@ -65,10 +74,12 @@ class GpuCacheLoader(plugin.Loader):
         path = self.filepath_from_context(context)
         cmds.setAttr(cache + ".cacheFileName", path, type="string")
 
-        # Update representation id
-        cmds.setAttr(cache + ".AYON_representation",
-                     context["representation"]["id"],
-                     type="string")
+        # Update metadata
+        for key, value in [
+            ("AYON_representation", context["representation"]["id"]),
+            ("AYON_project_name", context["project"]["name"]),
+        ]:
+            set_attribute(key, value, cache)
 
     def switch(self, container, context):
         self.update(container, context)
@@ -107,9 +118,11 @@ class GpuCacheLoader(plugin.Loader):
         for cache in caches:
             cmds.setAttr(cache + ".cacheFileName", path, type="string")
 
-        cmds.setAttr(container["objectName"] + ".representation",
-                     context["representation"]["id"],
-                     type="string")
+        for key, value in [
+            ("representation", context["representation"]["id"]),
+            ("project_name", context["project"]["name"]),
+        ]:
+            set_attribute(key, value, container["objectName"])
 
     def _legacy_remove(self, container):
         members = cmds.sets(container['objectName'], query=True)

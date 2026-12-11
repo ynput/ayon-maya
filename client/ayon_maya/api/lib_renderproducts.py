@@ -39,9 +39,8 @@ Thanks:
 import logging
 import re
 import os
-from abc import ABCMeta, abstractmethod
+from abc import ABC, abstractmethod
 
-import six
 import attr
 
 from . import lib
@@ -183,8 +182,7 @@ def get(layer, render_instance=None):
     return renderer(layer, render_instance)
 
 
-@six.add_metaclass(ABCMeta)
-class ARenderProducts:
+class ARenderProducts(ABC):
     """Abstract class with common code for all renderers.
 
     Attributes:
@@ -524,7 +522,7 @@ class RenderProductsArnold(ARenderProducts):
         "png": "png",
         "tiff": "tif",
         "mtoa_shaders": "ass",  # TODO: research what those last two should be
-        "maya": "",
+        "maya": "maya",
     }
 
     def get_renderer_prefix(self):
@@ -548,6 +546,33 @@ class RenderProductsArnold(ARenderProducts):
             multipart = True
 
         return multipart
+
+    def _get_layer_data(self):
+        """Override to normalize the Arnold output extension.
+
+        Maya reports the deep EXR format as ``deepexr`` through
+        ``defaultRenderGlobals.imfPluginKey`` while Arnold writes ``.exr``
+        files. Normalize the extension so expected file names match the
+        rendered files.
+        """
+        layer_data = super()._get_layer_data()
+        default_ext = layer_data.defaultExt
+        if default_ext and default_ext.lower() in {"deepexr", "jpeg"}:
+            layer_data.defaultExt = self.aiDriverExtension[
+                default_ext.lower()
+            ]
+        return layer_data
+
+    def _get_aov_multipart(self, aov_driver=None):
+        """Return whether AOVs are rendered as multipart files."""
+        # Arnold AOVs are always rendered as multipart files
+        # when the `multipart` option is enabled.
+        if aov_driver is None:
+            return self.multipart
+
+        multilayer = bool(self._get_attr(f"{aov_driver}.multipart"))
+        merge_aovs = bool(self._get_attr(f"{aov_driver}.mergeAOVs"))
+        return multilayer or merge_aovs
 
     def _get_aov_render_products(self, aov, cameras=None):
         """Return all render products for the AOV"""
@@ -611,7 +636,7 @@ class RenderProductsArnold(ARenderProducts):
                         ext=ext,
                         aov=aov_name,
                         driver=ai_driver,
-                        multipart=self.multipart,
+                        multipart=self._get_aov_multipart(ai_driver),
                         camera=camera,
                         colorspace=colorspace
                     )
@@ -705,6 +730,11 @@ class RenderProductsArnold(ARenderProducts):
         ]
 
         default_ext = self._get_attr("defaultRenderGlobals.imfPluginKey")
+        # Normalize imfPluginKey to expected file extension (deepexr -> exr)
+        # Use already existing mapping for Arnold AOV driver extensions as it already
+        # contains the same mapping for deepexr -> exr and jpeg -> jpg
+        if default_ext in {"deepexr", "jpeg"}:
+            default_ext = self.aiDriverExtension[default_ext]
         colorspace = self._get_colorspace(
             "defaultArnoldDriver.colorManagement"
         )
@@ -1453,7 +1483,7 @@ class RenderProductsMayaHardware(ARenderProducts):
                     "Could not find extension for {}".format(value)
                 )
 
-        if isinstance(value, six.string_types):
+        if isinstance(value, str):
             extensions = {
                 extension["label"]: extension["extension"]
                 for extension in self.extensions

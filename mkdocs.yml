@@ -1,0 +1,6 @@
+INHERIT: .docs-setup/mkdocs/base.yml
+site_name: ayon-maya
+repo_url: https://github.com/ynput/ayon-maya
+nav:
+  - Home: index.md
+  - License: license.md

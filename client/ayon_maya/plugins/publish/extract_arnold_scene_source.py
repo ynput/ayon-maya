@@ -3,15 +3,18 @@ import os
 from collections import defaultdict
 
 import arnold
+from ayon_core.pipeline import OptionalPyblishPluginMixin
 from ayon_maya.api import lib, plugin
 from maya import cmds
 
 
-class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin):
+class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin,
+                               OptionalPyblishPluginMixin):
     """Extract the content of the instance to an Arnold Scene Source file."""
 
     label = "Extract Arnold Scene Source"
     families = ["ass"]
+    targets = ["local", "remote"]
     asciiAss = False
 
     def _pre_process(self, instance, staging_dir):
@@ -67,7 +70,8 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin):
             "compressed": instance.data.get("compressed", False),
             "expandProcedurals": instance.data.get("expandProcedurals", False),
             "camera": instance.data["camera"],
-            "mask": mask
+            "mask": mask,
+            "fullPath": True
         }
 
         if "representations" not in instance.data:
@@ -76,6 +80,8 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin):
         return attribute_data, kwargs
 
     def process(self, instance):
+        if not self.is_active(instance.data):
+            return
         staging_dir = self.staging_dir(instance)
         attribute_data, kwargs = self._pre_process(instance, staging_dir)
 
@@ -84,12 +90,16 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin):
         )
 
         self._post_process(
-            instance, filenames, staging_dir, kwargs["startFrame"]
+            instance,
+            filenames,
+            staging_dir,
+            kwargs["startFrame"],
+            self._nodes_by_id(instance[:])
         )
 
-    def _post_process(self, instance, filenames, staging_dir, frame_start):
-        nodes_by_id = self._nodes_by_id(instance[:])
-
+    def _post_process(
+        self, instance, filenames, staging_dir, frame_start, nodes_by_id
+    ):
         ext = "ass.gz" if instance.data.get("compressed") else "ass"
 
         representation = {
@@ -137,6 +147,15 @@ class ExtractArnoldSceneSource(plugin.MayaExtractorPlugin):
 
     def _extract(self, nodes, attribute_data, kwargs):
         filenames = []
+        # Force `name.#.ext` file names, because for other render settings
+        # file name formats `arnoldExportAss` returns paths that differ from
+        # the files it writes, e.g. without the extension.
+        attribute_data = {
+            **attribute_data,
+            "defaultRenderGlobals.outFormatControl": 0,
+            "defaultRenderGlobals.putFrameBeforeExt": 1,
+            "defaultRenderGlobals.periodInExt": 1,
+        }
         with lib.attribute_values(attribute_data):
             with lib.maintained_selection():
                 self.log.debug(
@@ -170,12 +189,12 @@ class ExtractArnoldSceneSourceProxy(ExtractArnoldSceneSource):
         staging_dir = self.staging_dir(instance)
         attribute_data, kwargs = self._pre_process(instance, staging_dir)
 
-        filenames, _ = self._duplicate_extract(
+        filenames, nodes_by_id = self._duplicate_extract(
             instance.data["members"], attribute_data, kwargs
         )
 
         self._post_process(
-            instance, filenames, staging_dir, kwargs["startFrame"]
+            instance, filenames, staging_dir, kwargs["startFrame"], nodes_by_id
         )
 
         kwargs["filename"] = os.path.join(
@@ -245,7 +264,9 @@ class ExtractArnoldSceneSourceProxy(ExtractArnoldSceneSource):
                 duplicate_nodes.extend(shapes)
                 delete_bin.append(duplicate_transform)
 
-            nodes_by_id = self._nodes_by_id(duplicate_nodes)
+            nodes_by_id = self._nodes_by_id(
+                cmds.ls(duplicate_nodes, long=True)
+            )
             filenames = self._extract(duplicate_nodes, attribute_data, kwargs)
 
         return filenames, nodes_by_id

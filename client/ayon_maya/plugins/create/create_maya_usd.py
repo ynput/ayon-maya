@@ -13,10 +13,18 @@ class CreateMayaUsd(plugin.MayaCreator):
 
     identifier = "io.openpype.creators.maya.mayausd"
     label = "Maya USD"
-    product_type = "usd"
+    product_base_type = "usd"
+    product_type = product_base_type
     icon = "cubes"
     description = "Create Maya USD Export"
     cache = {}
+
+    allow_animation = True
+
+    # Defaults for creator attributes, can be overridden by settings
+    include_user_defined_attributes = False
+    attr = ""
+    attr_prefix = ""
 
     def register_callbacks(self):
         self.create_context.add_value_changed_callback(self.on_values_changed)
@@ -70,16 +78,18 @@ class CreateMayaUsd(plugin.MayaCreator):
 
             self.cache["jobContextItems"] = job_context_items
 
-        defs = [
-            BoolDef("exportAnimationData",
-                    label="Export Animation Data",
-                    tooltip="When disabled no frame range is exported and "
-                            "only the start frame is used to define the "
-                            "static export frame.",
-                    default=True)
-        ]
-        defs.extend(lib.collect_animation_defs(
-            create_context=self.create_context))
+        defs = []
+        if self.allow_animation:
+            defs.append(
+                BoolDef("exportAnimationData",
+                        label="Export Animation Data",
+                        tooltip="When disabled no frame range is exported and "
+                                "only the start frame is used to define the "
+                                "static export frame.",
+                        default=True)
+            )
+            defs.extend(lib.collect_animation_defs(
+                create_context=self.create_context))
         defs.extend([
             EnumDef("defaultUSDFormat",
                     label="File format",
@@ -107,31 +117,20 @@ class CreateMayaUsd(plugin.MayaCreator):
                         "following format: nameSpaceExample_pPlatonic1"
                     ),
                     default=True),
-            BoolDef("mergeTransformAndShape",
-                    label="Merge Transform and Shape",
-                    tooltip=(
-                        "Combine Maya transform and shape into a single USD"
-                        "prim that has transform and geometry, for all"
-                        " \"geometric primitives\" (gprims).\n"
-                        "This results in smaller and faster scenes. Gprims "
-                        "will be \"unpacked\" back into transform and shape "
-                        "nodes when imported into Maya from USD."
-                    ),
-                    default=True),
             BoolDef("includeUserDefinedAttributes",
                     label="Include User Defined Attributes",
                     tooltip=(
                         "Whether to include all custom maya attributes found "
                         "on nodes as metadata (userProperties) in USD."
                     ),
-                    default=False),
+                    default=self.include_user_defined_attributes),
             TextDef("attr",
                     label="Custom Attributes",
-                    default="",
+                    default=self.attr,
                     placeholder="attr1, attr2"),
             TextDef("attrPrefix",
                     label="Custom Attributes Prefix",
-                    default="",
+                    default=self.attr_prefix,
                     placeholder="prefix1, prefix2"),
             EnumDef("jobContext",
                     label="Job Context",
@@ -242,3 +241,24 @@ class CreateMayaUsd(plugin.MayaCreator):
             cmds.select(root, replace=True, noExpand=True)
 
         super().create(product_name, instance_data, pre_create_data)
+
+
+class CreateMayaUsdModel(CreateMayaUsd):
+    identifier = "io.ayon.creators.maya.mayausd.model"
+    label = "Maya USD: Model"
+    product_base_type = "model"
+    product_type = product_base_type
+    icon = "cube"
+    description = "Create Model with Maya USD Export"
+
+    allow_animation = False
+
+    def get_pre_create_attr_defs(self):
+        attr_defs = super().get_pre_create_attr_defs()
+
+        # Enable by default
+        for attr_def in attr_defs:
+            if attr_def.key == "createAssetTemplateHierarchy":
+                attr_def.default = True
+
+        return attr_defs

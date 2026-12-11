@@ -1,8 +1,5 @@
 # -*- coding: utf-8 -*-
 """Class for handling Render Settings."""
-import six
-import sys
-
 from ayon_core.lib import Logger
 from ayon_core.settings import get_project_settings
 
@@ -51,7 +48,8 @@ class RenderSettings(object):
             "vray": render_settings["vray_renderer"]["image_prefix"],
             "arnold": render_settings["arnold_renderer"]["image_prefix"],
             "renderman": render_settings["renderman_renderer"]["image_prefix"],
-            "redshift": render_settings["redshift_renderer"]["image_prefix"]
+            "redshift": render_settings["redshift_renderer"]["image_prefix"],
+            "mayahardware2": render_settings["mayahardware2_renderer"]["image_prefix"],
         }
 
         # TODO probably should be stored to more explicit attribute
@@ -107,7 +105,7 @@ class RenderSettings(object):
         pixel_aspect: float = task_attributes["pixelAspect"]
         if renderer == "arnold":
             # set renderer settings for Arnold from project settings
-            self._set_arnold_settings()
+            self._set_arnold_settings(aov_separator)
 
         if renderer == "vray":
             self._set_vray_settings(width, height, pixel_aspect, aov_separator)
@@ -123,7 +121,7 @@ class RenderSettings(object):
             self._set_renderman_settings(aov_separator)
         self._set_default_render_resolution(width, height, pixel_aspect)
 
-    def _set_arnold_settings(self):
+    def _set_arnold_settings(self, aov_separator: str):
         """Sets settings for Arnold."""
         from mtoa.core import createOptions  # noqa
         from mtoa.aovs import AOVInterface  # noqa
@@ -146,7 +144,8 @@ class RenderSettings(object):
             AOVInterface().removeAOVs(current_aovs)
         mel.eval("unifiedRenderGlobalsRevertToDefault")
         img_ext = arnold_render_presets["image_format"]
-        img_prefix = arnold_render_presets["image_prefix"]
+        img_prefix = arnold_render_presets["image_prefix"].replace(
+            "{aov_separator}", aov_separator)
         aovs = arnold_render_presets["aov_list"]
         img_tiled = arnold_render_presets["tiled"]
         multi_exr = arnold_render_presets["multilayer_exr"]
@@ -200,22 +199,14 @@ class RenderSettings(object):
         # update the AOV list
         mel.eval("redshiftUpdateActiveAovList")
 
-        rs_p_engine = redshift_render_presets["primary_gi_engine"]
-        rs_s_engine = redshift_render_presets["secondary_gi_engine"]
-
-        if int(rs_p_engine) or int(rs_s_engine) != 0:
-            cmds.setAttr("redshiftOptions.GIEnabled", 1)
-            if int(rs_p_engine) == 0:
-                # reset the primary GI Engine as default
-                cmds.setAttr("redshiftOptions.primaryGIEngine", 4)
-            if int(rs_s_engine) == 0:
-                # reset the secondary GI Engine as default
-                cmds.setAttr("redshiftOptions.secondaryGIEngine", 2)
-        else:
-            cmds.setAttr("redshiftOptions.GIEnabled", 0)
-
-        cmds.setAttr("redshiftOptions.primaryGIEngine", int(rs_p_engine))
-        cmds.setAttr("redshiftOptions.secondaryGIEngine", int(rs_s_engine))
+        gi_enabled: bool = redshift_render_presets["gi_enabled"]
+        rs_p_engine = int(redshift_render_presets["primary_gi_engine"])
+        rs_s_engine = int(redshift_render_presets["secondary_gi_engine"])
+        cmds.setAttr("redshiftOptions.GIEnabled", gi_enabled)
+        if rs_p_engine != 0:
+            cmds.setAttr("redshiftOptions.primaryGIEngine", rs_p_engine)
+        if rs_s_engine != 0:
+            cmds.setAttr("redshiftOptions.secondaryGIEngine", rs_s_engine)
 
         additional_options = redshift_render_presets["additional_options"]
         ext = redshift_render_presets["image_format"]
@@ -324,7 +315,7 @@ class RenderSettings(object):
             for light_aovs in lightSelect_aovs:
                 light_enabled = cmds.getAttr("{}.enabled".format(light_aovs))
                 if light_enabled:
-                    cmds.delete(lightSelect_aovs)
+                    cmds.delete(light_aovs)
 
         vray_aovs = vray_render_presets["aov_list"]
         for renderlayer in vray_aovs:
@@ -343,13 +334,10 @@ class RenderSettings(object):
             separators = [cmds.menuItem(i, query=True, label=True) for i in items]  # noqa: E501
             try:
                 sep_idx = separators.index(aov_separator)
-            except ValueError:
-                six.reraise(
-                    CreatorError,
-                    CreatorError(
-                        "AOV character {} not in {}".format(
-                            aov_separator, separators)),
-                    sys.exc_info()[2])
+            except ValueError as exc:
+                raise CreatorError(
+                    f"AOV character {aov_separator} not in {separators}"
+                ) from exc
 
             cmds.optionMenuGrp(MENU, edit=True, select=sep_idx + 1)
 

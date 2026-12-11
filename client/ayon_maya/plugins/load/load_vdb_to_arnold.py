@@ -1,22 +1,19 @@
-"""Load OpenVDB for Arnold in aiVolume.
-
-TODO:
-    `aiVolume` doesn't automatically set velocity fps correctly, set manual?
-
-"""
+"""Load OpenVDB for Arnold in aiVolume."""
 import os
 
-from ayon_core.pipeline import get_representation_path
 from ayon_core.settings import get_project_settings
 from ayon_maya.api import plugin
-from ayon_maya.api.plugin import get_load_color_for_product_type
+from ayon_maya.api.plugin import get_load_color_for_product_base_type
+from ayon_maya.api.lib import set_attribute
 
 
 class LoadVDBtoArnold(plugin.Loader):
     """Load OpenVDB for Arnold in aiVolume"""
 
-    product_types = {"vdbcache"}
-    representations = {"vdb"}
+    product_base_types = {"vdbcache"}
+    product_types = product_base_types
+    representations = {"*"}
+    extensions = {"vdb"}
 
     label = "Load VDB to Arnold"
     icon = "cloud"
@@ -27,8 +24,6 @@ class LoadVDBtoArnold(plugin.Loader):
         from ayon_maya.api.lib import unique_namespace
         from ayon_maya.api.pipeline import containerise
         from maya import cmds
-
-        product_type = context["product"]["productType"]
 
         # Check if the plugin for arnold is available on the pc
         try:
@@ -49,8 +44,16 @@ class LoadVDBtoArnold(plugin.Loader):
         root = cmds.group(name=label, empty=True)
 
         project_name = context["project"]["name"]
+
+        product_entity = context["product"]
+        product_base_type = product_entity.get("productBaseType")
+        if not product_base_type:
+            product_base_type = product_entity["productType"]
+
         settings = get_project_settings(project_name)
-        color = get_load_color_for_product_type(product_type, settings)
+        color = get_load_color_for_product_base_type(
+            product_base_type, settings
+        )
         if color is not None:
             red, green, blue = color
             cmds.setAttr(root + ".useOutlinerColor", 1)
@@ -65,6 +68,7 @@ class LoadVDBtoArnold(plugin.Loader):
         self._set_path(grid_node,
                        path=path,
                        repre_entity=context["representation"])
+        self._set_velocity_fps(grid_node, context["version"])
 
         # Lock the shape node so the user can't delete the transform/shape
         # as if it was referenced
@@ -86,7 +90,7 @@ class LoadVDBtoArnold(plugin.Loader):
 
         repre_entity = context["representation"]
 
-        path = get_representation_path(repre_entity)
+        path = self.filepath_from_context(context)
 
         # Find VRayVolumeGrid
         members = cmds.sets(container['objectName'], query=True)
@@ -95,11 +99,14 @@ class LoadVDBtoArnold(plugin.Loader):
 
         # Update the VRayVolumeGrid
         self._set_path(grid_nodes[0], path=path, repre_entity=repre_entity)
+        self._set_velocity_fps(grid_nodes[0], context["version"])
 
         # Update container representation
-        cmds.setAttr(container["objectName"] + ".representation",
-                     repre_entity["id"],
-                     type="string")
+        for key, value in [
+            ("representation", repre_entity["id"]),
+            ("project_name", context["project"]["name"]),
+        ]:
+            set_attribute(key, value, container["objectName"])
 
     def switch(self, container, context):
         self.update(container, context)
@@ -136,3 +143,15 @@ class LoadVDBtoArnold(plugin.Loader):
 
         # Set file path
         cmds.setAttr(grid_node + ".filename", path, type="string")
+
+    @staticmethod
+    def _set_velocity_fps(grid_node, version_entity):
+        """Set aiVolume velocity fps to the fps of the published version,
+        or to the scene fps if the version has no fps."""
+        from maya import cmds, mel
+
+        fps = (
+            version_entity["attrib"].get("fps")
+            or mel.eval("currentTimeUnitToFPS()")
+        )
+        cmds.setAttr(grid_node + ".velocityFps", float(fps))

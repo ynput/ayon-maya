@@ -68,6 +68,7 @@ class ExtractAlembic(plugin.MayaExtractorPlugin,
     writeColorSets = False
     writeCreases = False
     writeFaceSets = False
+    writeFaceSetsForceFaceAssignment = False
     writeNormals = True
     writeUVSets = False
     writeVisibility = False
@@ -193,7 +194,7 @@ class ExtractAlembic(plugin.MayaExtractorPlugin,
                 "melPostJobCallback", self.melPostJobCallback
             ),
             "pythonPerFrameCallback": attribute_values.get(
-                "pythonPerFrameCallback", self.pythonPostJobCallback
+                "pythonPerFrameCallback", self.pythonPerFrameCallback
             ),
             "pythonPostJobCallback": attribute_values.get(
                 "pythonPostJobCallback", self.pythonPostJobCallback
@@ -242,7 +243,10 @@ class ExtractAlembic(plugin.MayaExtractorPlugin,
         with contextlib.ExitStack() as stack:
             stack.enter_context(suspended_refresh(suspend=suspend))
             stack.enter_context(maintained_selection())
-            if instance.data.get("writeFaceSets", True):
+            if (
+                kwargs.get("writeFaceSets")
+                and self.writeFaceSetsForceFaceAssignment
+            ):
                 meshes = cmds.ls(nodes, type="mesh", long=True)
                 stack.enter_context(force_shader_assignments_to_faces(meshes))
             cmds.select(nodes, noExpand=True)

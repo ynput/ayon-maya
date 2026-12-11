@@ -144,6 +144,10 @@ def create_items_from_nodes(nodes):
         for folder_entity in folder_entities
     }
 
+    looks_by_folder_id = defaultdict(list)
+    for product_entity in lib.list_looks(project_name, folder_entities_by_id):
+        looks_by_folder_id[product_entity["folderId"]].append(product_entity)
+
     for folder_id, id_nodes in id_hashes.items():
         folder_entity = folder_entities_by_id.get(folder_id)
         # Skip if folder id is not found
@@ -151,14 +155,13 @@ def create_items_from_nodes(nodes):
             log.warning(
                 "Id found on {num} nodes for which no folder is found database,"
                 " skipping '{folder_id}'".format(
-                    num=len(nodes),
+                    num=len(id_nodes),
                     folder_id=folder_id
                 )
             )
             continue
 
-        # Collect available look products for this folder
-        looks = lib.list_looks(project_name, folder_entity["id"])
+        looks = looks_by_folder_id[folder_entity["id"]]
 
         # Collect namespaces the folder is found in
         namespaces = set()
