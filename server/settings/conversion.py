@@ -140,7 +140,7 @@ def convert_settings_overrides(
 ) -> dict[str, Any]:
     version = VersionInfo.parse(source_version).finalize_version()
     _convert_dirmap_0_4_3(overrides)
-    if version < (0, 4, 6):
+    if version < VersionInfo.parse("0.4.6"):
         _convert_redshift_render_settings_gi_0_4_4(overrides)
     _convert_scene_units(overrides)
     _convert_workfile_builder_0_6_0(overrides)
