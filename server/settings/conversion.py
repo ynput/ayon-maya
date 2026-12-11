@@ -1,5 +1,7 @@
 from typing import Any
 
+from semver import VersionInfo
+
 
 def _convert_include_handles_render_0_6_17(overrides):
     """Render range got its own include handles settings in 0.6.17.
@@ -136,11 +138,13 @@ def convert_settings_overrides(
     source_version: str,
     overrides: dict[str, Any],
 ) -> dict[str, Any]:
+    version = VersionInfo.parse(source_version).finalize_version()
     _convert_dirmap_0_4_3(overrides)
     _convert_redshift_render_settings_gi_0_4_4(overrides)
     _convert_scene_units(overrides)
     _convert_workfile_builder_0_6_0(overrides)
     _convert_product_base_types_0_6_0(overrides)
     _convert_use_cbid_workflow_0_6_15(overrides)
-    _convert_include_handles_render_0_6_17(overrides)
+    if version < (0, 6, 17):
+        _convert_include_handles_render_0_6_17(overrides)
     return overrides

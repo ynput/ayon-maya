@@ -59,6 +59,19 @@ class TestIncludeHandlesRenderConversion(unittest.TestCase):
         result = conversion.convert_settings_overrides("0.6.17", overrides)
         self.assertEqual(result, expected)
 
+    def test_render_default_left_at_default_is_kept(self):
+        # Overrides only store values that differ from the defaults, so a
+        # render default left at its default has no key of its own.
+        for version in ("0.6.17-dev", "0.6.17", "0.6.18"):
+            with self.subTest(version=version):
+                overrides = {
+                    "include_handles": {"include_handles_default": True}
+                }
+                expected = copy.deepcopy(overrides)
+                result = conversion.convert_settings_overrides(
+                    version, overrides)
+                self.assertEqual(result, expected)
+
     def test_without_include_handles_overrides(self):
         result = conversion.convert_settings_overrides(
             "0.6.16", {"dirmap": {"enabled": True}})
