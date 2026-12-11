@@ -110,7 +110,7 @@ def _convert_scene_units(overrides):
         overrides["scene_units"]["angular_units"] = angular_units
 
 
-def _convert_redshift_render_settings_gi_0_4_4(overrides):
+def _convert_redshift_render_settings_gi_0_4_6(overrides):
     """The `render_settings.redshift_renderer` got a new `gi_enabled` key
      that was previously assumed enabled if either:
       - `primary_gi_engine` was not equal to "0" or
@@ -141,7 +141,7 @@ def convert_settings_overrides(
     version = VersionInfo.parse(source_version).finalize_version()
     _convert_dirmap_0_4_3(overrides)
     if version < VersionInfo.parse("0.4.6"):
-        _convert_redshift_render_settings_gi_0_4_4(overrides)
+        _convert_redshift_render_settings_gi_0_4_6(overrides)
     _convert_scene_units(overrides)
     _convert_workfile_builder_0_6_0(overrides)
     _convert_product_base_types_0_6_0(overrides)
