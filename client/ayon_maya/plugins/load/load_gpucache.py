@@ -28,9 +28,12 @@ class GpuCacheLoader(plugin.Loader):
         label = "{}_{}".format(folder_name, name)
         transform_name = label + "_#"
         transform = cmds.createNode("transform", name=transform_name)
-        cache = cmds.createNode("gpuCache",
-                                parent=transform,
-                                name="{0}Shape".format(transform_name))
+        cache = cmds.createNode(
+            "gpuCache",
+            parent=transform,
+            name="{}Shape".format(transform.rsplit("|", 1)[-1]),
+        )
+        namespace = namespace or transform
 
         # Colorize root transform
         project_name = context["project"]["name"]
@@ -51,7 +54,7 @@ class GpuCacheLoader(plugin.Loader):
             # Set Arnold namespace attribute to ensure shaders are loaded uniquely
             # when a gpu cache is loaded multiple times
             cmds.setAttr(
-                cache + ".aiNamespace", namespace or transform, type="string"
+                cache + ".aiNamespace", namespace, type="string"
             )
 
         imprint_container(
@@ -62,6 +65,7 @@ class GpuCacheLoader(plugin.Loader):
             loader=self.__class__.__name__,
             prefix="AYON_")
 
+        self[:] = [transform, cache]
         return cache
 
     def update(self, container, context):
@@ -88,14 +92,23 @@ class GpuCacheLoader(plugin.Loader):
         if self._is_legacy_container(container):
             return self._legacy_remove(container)
 
-        # Remove shape and parent transforms
-        # If the shape was instanced, remove each transform
-        cache = container['objectName']
-        paths = cmds.ls(cache, allPaths=True, long=True)
-        transforms = cmds.listRelatives(paths, parent=True, fullPath=True)
+        # Remove shape and empty parent transforms
+        # If the shape was instanced, remove each empty parent transform
+        cache = container["objectName"]
+        paths = cmds.ls(cache, allPaths=True, long=True) or []
+        transforms = cmds.listRelatives(paths, parent=True, fullPath=True) or []
 
-        members = transforms + [cache]
-        cmds.delete(members)
+        if paths:
+            cmds.delete(paths)
+
+        empty_transforms = [
+            transform
+            for transform in set(transforms)
+            if cmds.objExists(transform)
+            and not cmds.listRelatives(transform, children=True)
+        ]
+        if empty_transforms:
+            cmds.delete(empty_transforms)
 
     def _is_legacy_container(self, container):
         """The GPU caches used to be containerized in Maya as objectSets

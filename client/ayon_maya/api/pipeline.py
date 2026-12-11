@@ -525,19 +525,26 @@ def _ls():
     }
 
     # Find all nodes by attribute existence
+    seen = set()
     for node_attr in cmds.ls(
         ["*.id", "*.AYON_id"],
         recursive=True,
         long=True
     ):
+        node = node_attr.split(".", 1)[0]
+        if node in seen:
+            continue
         try:
+            if cmds.getAttr(node_attr, type=True) != "string":
+                continue
             value = cmds.getAttr(node_attr)
-        except RuntimeError:
-            # Not a gettable attribute
+        except (RuntimeError, ValueError):
+            # Not a gettable string attribute
             continue
 
         if value in ids:
-            yield node_attr.split(".", 1)[0]
+            seen.add(node)
+            yield node
 
 
 def ls():

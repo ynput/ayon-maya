@@ -1963,8 +1963,18 @@ def get_container_members(container, include_reference_associated_nodes=False):
         container = container["objectName"]
 
     if cmds.nodeType(container) != "objectSet":
-        # Assume the member is the imprinted node itself
-        return [container]
+        # Assume the member is the imprinted node itself (and for shape nodes,
+        # include parent transforms so layout extraction and scene selection
+        # match transform selections as well).
+        paths = cmds.ls(container, allPaths=True, long=True) or [container]
+        if cmds.objExists(container) and cmds.objectType(
+            container, isAType="shape"
+        ):
+            transforms = (
+                cmds.listRelatives(paths, parent=True, fullPath=True) or []
+            )
+            return list(dict.fromkeys(transforms + paths))
+        return paths
 
     members = cmds.sets(container, query=True) or []
     members = cmds.ls(members, long=True, objectsOnly=True) or []
