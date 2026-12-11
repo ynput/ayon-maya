@@ -54,6 +54,7 @@ from ayon_maya.lib import create_workspace_mel
 
 from . import menu, lib
 from .workio import (
+    new_file,
     open_file,
     open_file_options,
     save_file,
@@ -79,6 +80,7 @@ _about_to_save = False
 
 class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
     name = "maya"
+    supports_new_workfile = True
 
     def __init__(self):
         super(MayaHost, self).__init__()
@@ -171,6 +173,9 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
         """
         return open_file_options(**options)
+
+    def create_new_workfile(self, new_workfile_context):
+        return new_file()
 
     def save_workfile(self, filepath=None):
         return save_file(filepath)
