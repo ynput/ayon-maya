@@ -146,6 +146,6 @@ def convert_settings_overrides(
     _convert_workfile_builder_0_6_0(overrides)
     _convert_product_base_types_0_6_0(overrides)
     _convert_use_cbid_workflow_0_6_15(overrides)
-    if version < (0, 6, 17):
+    if version < VersionInfo.parse("0.6.17"):
         _convert_include_handles_render_0_6_17(overrides)
     return overrides
