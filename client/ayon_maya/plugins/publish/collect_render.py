@@ -9,7 +9,6 @@ Requires:
     instance    -> families
 
     context     -> currentFile
-    context     -> user
 
 Provides:
     instance    -> label
@@ -24,7 +23,6 @@ Provides:
     instance    -> family
     instance    -> folderPath
     instance    -> time
-    instance    -> author
     instance    -> source
     instance    -> expectedFiles
     instance    -> resolutionWidth
@@ -259,9 +257,8 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
             "setMembers": layer._getLegacyNodeName(),  # legacy renderlayer
             "renderlayer": layer_name,
 
-            # todo: is `time` and `author` still needed?
+            # todo: is `time` still needed?
             "time": get_formatted_current_time(),
-            "author": context.data["user"],
 
             # Add source to allow tracing back to the scene from
             # which was submitted originally

@@ -87,7 +87,6 @@ class CollectVrayScene(plugin.MayaInstancePlugin):
             "family": product_base_type,
             "families": [product_base_type],
             "time": get_formatted_current_time(),
-            "author": context.data["user"],
             # Add source to allow tracing back to the scene from
             # which was submitted originally
             "source": context.data["currentFile"].replace("\\", "/"),
