@@ -171,6 +171,7 @@ class TestCollectReviewNested(unittest.TestCase):
             "review_width": 0,
             "review_height": 0,
             "isolate": False,
+            "transparency": "preset",
             "publish_attributes": {},
         }
         return FakeInstance(self.context, review_set, data)
