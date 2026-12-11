@@ -132,6 +132,12 @@ def _make_instance(settings_separator, scene_separator):
         "render_settings": {
             "aov_separator": settings_separator,
             "enable_all_lights": True,
+            "arnold_renderer": {
+                "image_prefix": (
+                    "<Scene>/<RenderLayer>/<RenderLayer>"
+                    "{aov_separator}<RenderPass>"
+                ),
+            },
         },
         "publish": {"ValidateRenderSettings": {}},
     }}})

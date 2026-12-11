@@ -83,15 +83,6 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         'mayahardware2': 'defaultRenderGlobals.imageFilePrefix',
     }
 
-    ImagePrefixTokens = {
-        'mentalray': '<Scene>/<RenderLayer>/<RenderLayer>{aov_separator}<RenderPass>',  # noqa: E501
-        'arnold': '<Scene>/<RenderLayer>/<RenderLayer>{aov_separator}<RenderPass>',  # noqa: E501
-        'redshift': '<Scene>/<RenderLayer>/<RenderLayer>',
-        'vray': '<Scene>/<Layer>/<Layer>',
-        'renderman': '<layer>{aov_separator}<aov>.<f4>.<ext>',
-        'mayahardware2': '<Scene>/<RenderLayer>/<RenderLayer>',
-    }
-
     _aov_chars = {
         "dot": ".",
         "dash": "-",
@@ -110,8 +101,6 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
     R_SCENE_TOKEN = re.compile(r'%s|<scene>', re.IGNORECASE)
 
     DEFAULT_PADDING = 4
-    VRAY_PREFIX = "<Scene>/<Layer>/<Layer>"
-    DEFAULT_PREFIX = "<Scene>/<RenderLayer>/<RenderLayer>_<RenderPass>"
 
     def process(self, instance):
         if not self.is_active(instance.data):
@@ -149,7 +138,7 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         prefix = prefix.replace(
             "{aov_separator}", instance.data.get("aovSeparator", "_"))
 
-        default_prefix = cls.ImagePrefixTokens[renderer]
+        default_prefix = cls.get_default_prefix(instance)
 
         if not anim_override:
             invalid = True
@@ -238,25 +227,20 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
                     dir_prefix))
 
         if renderer == "arnold":
-            multipart = cmds.getAttr("defaultArnoldDriver.mergeAOVs")
+            multipart = lib.get_attr_in_layer(
+                "defaultArnoldDriver.mergeAOVs", layer=layer)
             if multipart:
                 if re.search(cls.R_AOV_TOKEN, prefix):
                     invalid = True
                     cls.log.error("Wrong image prefix [ {} ] - "
                                   "You can't use '<renderpass>' token "
                                   "with merge AOVs turned on".format(prefix))
-                default_prefix = re.sub(
-                    cls.R_AOV_TOKEN, "", default_prefix)
-                # remove aov token from prefix to pass validation
-                default_prefix = default_prefix.split("{aov_separator}")[0]
             elif not re.search(cls.R_AOV_TOKEN, prefix):
                 invalid = True
                 cls.log.error("Wrong image prefix [ {} ] - "
                               "doesn't have: '<renderpass>' or "
                               "token".format(prefix))
 
-        default_prefix = default_prefix.replace(
-            "{aov_separator}", aov_separator)
         if prefix.lower() != default_prefix.lower():
             cls.log.warning("warning: prefix differs from "
                             "recommended {}".format(
@@ -313,6 +297,37 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
                         )
 
         return invalid
+
+    @classmethod
+    def get_default_prefix(cls, instance):
+        """Return the image prefix from the render settings.
+
+        For Arnold the AOV token is removed when AOVs are merged and added
+        when they are not, because the validation requires that.
+        """
+        renderer = instance.data["renderer"]
+        aov_separator = cls.get_aov_separator(instance)
+        render_settings = (
+            instance.context.data["project_settings"]["maya"]
+            ["render_settings"]
+        )
+        prefix = render_settings[f"{renderer}_renderer"]["image_prefix"]
+        prefix = prefix.replace("{aov_separator}", aov_separator)
+
+        if renderer == "arnold":
+            if cmds.getAttr("defaultArnoldDriver.mergeAOVs"):
+                aov_token = f"(?:{cls.R_AOV_TOKEN.pattern})"
+                separator = re.escape(aov_separator)
+                prefix = re.sub(
+                    f"{separator}{aov_token}|{aov_token}{separator}?",
+                    "",
+                    prefix,
+                    flags=re.IGNORECASE
+                )
+            elif not re.search(cls.R_AOV_TOKEN, prefix):
+                prefix += aov_separator + "<RenderPass>"
+
+        return prefix
 
     @classmethod
     def get_nodes(cls, instance, renderer):
@@ -388,10 +403,6 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         redshift_AOV_prefix = cls.redshift_AOV_prefix.replace(
             "{aov_separator}", aov_separator
         )
-        default_prefix = cls.ImagePrefixTokens[renderer].replace(
-            "{aov_separator}", aov_separator
-        )
-
         for data in cls.get_nodes(instance, renderer):
             if not data["values"]:
                 continue
@@ -402,17 +413,7 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
             # Repair animation must be enabled
             cmds.setAttr("defaultRenderGlobals.animation", True)
 
-            # Repair prefix
-            if renderer == "arnold":
-                multipart = cmds.getAttr("defaultArnoldDriver.mergeAOVs")
-                if multipart:
-                    separator_variations = [
-                        "_<RenderPass>",
-                        "<RenderPass>_",
-                        "<RenderPass>",
-                    ]
-                    for variant in separator_variations:
-                        default_prefix = default_prefix.replace(variant, "")
+            default_prefix = cls.get_default_prefix(instance)
 
             if renderer != "renderman":
                 prefix_attr = RenderSettings.get_image_prefix_attr(renderer)
