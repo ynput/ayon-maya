@@ -78,6 +78,32 @@ class TestIncludeHandlesRenderConversion(unittest.TestCase):
         self.assertEqual(result, {"dirmap": {"enabled": True}})
 
 
+class TestRedshiftGIConversion(unittest.TestCase):
+
+    @staticmethod
+    def _engine_overrides():
+        return {
+            "render_settings": {
+                "redshift_renderer": {"primary_gi_engine": "4"}
+            }
+        }
+
+    def test_old_engine_enables_gi(self):
+        result = conversion.convert_settings_overrides(
+            "0.4.5", self._engine_overrides())
+        redshift = result["render_settings"]["redshift_renderer"]
+        self.assertIs(redshift["gi_enabled"], True)
+
+    def test_gi_left_disabled_is_kept(self):
+        for version in ("0.4.6", "0.6.16", "0.6.17-dev"):
+            with self.subTest(version=version):
+                overrides = self._engine_overrides()
+                expected = copy.deepcopy(overrides)
+                result = conversion.convert_settings_overrides(
+                    version, overrides)
+                self.assertEqual(result, expected)
+
+
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result
     sys.exit(0 if result.wasSuccessful() else 1)
