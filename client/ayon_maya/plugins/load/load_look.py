@@ -75,6 +75,7 @@ class LookLoader(ayon_maya.api.plugin.ReferenceLoader):
         super(LookLoader, self).update(container, context)
 
         # get new applied shaders and nodes from new version
+        members = lib.get_container_members(container)
         shader_nodes = cmds.ls(members, type='shadingEngine')
         nodes = set(self._get_nodes_with_shader(shader_nodes))
 
