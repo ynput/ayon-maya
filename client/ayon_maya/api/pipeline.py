@@ -7,6 +7,7 @@ import contextlib
 import shutil
 
 from maya import utils, cmds, OpenMaya
+import maya.api.OpenMaya as om
 
 import pyblish.api
 
@@ -71,6 +72,7 @@ INVENTORY_PATH = os.path.join(PLUGINS_DIR, "inventory")
 WORKFILE_BUILD_PATH = os.path.join(PLUGINS_DIR, "workfile_build")
 
 AVALON_CONTAINERS = ":AVALON_CONTAINERS"
+AYON_CONTAINER_ATTR = "AYON_container"
 
 # Track whether the workfile tool is about to save
 _about_to_save = False
@@ -484,13 +486,26 @@ def parse_container(container):
          if it meets all the required metadata.
 
     """
-    data = lib.read(container)
-
-    # Allow `AYON_` prefixed containers, strip the prefix
-    if "id" not in data and "AYON_id" in data:
-        for key in list(data.keys()):
-            if key.startswith("AYON_"):
-                data[key[5:]] = data.pop(key)
+    if cmds.attributeQuery(AYON_CONTAINER_ATTR, node=container, exists=True):
+        raw = cmds.getAttr(f"{container}.{AYON_CONTAINER_ATTR}")
+        try:
+            data = json.loads(raw) if raw else {}
+        except (TypeError, ValueError):
+            log.warning(
+                "Container '%s' has invalid JSON in '%s'",
+                container,
+                AYON_CONTAINER_ATTR,
+            )
+            return
+        if not isinstance(data, dict):
+            log.warning(
+                "Container '%s' '%s' must be a JSON object",
+                container,
+                AYON_CONTAINER_ATTR,
+            )
+            return
+    else:
+        data = lib.read(container)
 
     required = ["id", "name", "namespace", "loader", "representation"]
     missing = [key for key in required if key not in data]
@@ -515,21 +530,46 @@ def _ls():
     data.
 
     Yields:
-        str: AYON container node name (objectSet)
+        str: AYON container node name
 
     """
+    def _maya_iterate(iterator):
+        """Helper to iterate a maya iterator"""
+        while not iterator.isDone():
+            yield iterator.thisNode()
+            iterator.next()
+
     ids = {
         AYON_CONTAINER_ID,
         # Backwards compatibility
         AVALON_CONTAINER_ID
     }
-
-    # Find all nodes by attribute existence
     seen = set()
+
+    # Classic objectSet containers
+    fn_dep = om.MFnDependencyNode()
+    iterator = om.MItDependencyNodes(om.MFn.kSet)
+    for mobject in _maya_iterate(iterator):
+        if mobject.apiTypeStr != "kSet":
+            # Only match by exact type
+            continue
+
+        fn_dep.setObject(mobject)
+        if not fn_dep.hasAttribute("id"):
+            continue
+
+        plug = fn_dep.findPlug("id", True)
+        value = plug.asString()
+        if value in ids:
+            node = fn_dep.name()
+            seen.add(node)
+            yield node
+
+    # Directly imprinted JSON containers (e.g. gpuCache shapes)
     for node_attr in cmds.ls(
-        ["*.id", "*.AYON_id"],
+        f"*.{AYON_CONTAINER_ATTR}",
         recursive=True,
-        long=True
+        long=True,
     ):
         node = node_attr.split(".", 1)[0]
         if node in seen:
@@ -537,12 +577,12 @@ def _ls():
         try:
             if cmds.getAttr(node_attr, type=True) != "string":
                 continue
-            value = cmds.getAttr(node_attr)
-        except (RuntimeError, ValueError):
-            # Not a gettable string attribute
+            raw = cmds.getAttr(node_attr)
+            data = json.loads(raw) if raw else None
+        except (RuntimeError, ValueError, TypeError):
             continue
 
-        if value in ids:
+        if isinstance(data, dict) and data.get("id") in ids:
             seen.add(node)
             yield node
 
@@ -565,28 +605,67 @@ def ls():
             yield container_data
 
 
-def imprint_container(container,
-                      name,
-                      namespace,
-                      context,
-                      loader=None,
-                      prefix=None):
-    data = [
-        ("schema", "ayon:container-3.0"),
-        ("id", AVALON_CONTAINER_ID),
-        ("name", name),
-        ("namespace", namespace),
-        ("loader", loader),
-        ("representation", context["representation"]["id"]),
-        ("project_name", context["project"]["name"])
-    ]
-    for key, value in data:
+def imprint_container(
+    container,
+    name,
+    namespace,
+    context,
+    loader=None,
+    as_json=False,
+):
+    data = {
+        "schema": "ayon:container-3.0",
+        "id": AVALON_CONTAINER_ID,
+        "name": name,
+        "namespace": "" if namespace is None else str(namespace),
+        "loader": "" if loader is None else str(loader),
+        "representation": str(context["representation"]["id"]),
+        "project_name": str(context["project"]["name"]),
+    }
+    if as_json:
+        if not cmds.attributeQuery(
+            AYON_CONTAINER_ATTR, node=container, exists=True
+        ):
+            cmds.addAttr(
+                container, longName=AYON_CONTAINER_ATTR, dataType="string"
+            )
+        cmds.setAttr(
+            f"{container}.{AYON_CONTAINER_ATTR}",
+            json.dumps(data),
+            type="string",
+        )
+        return
 
-        if prefix is not None:
-            key = prefix + key
-
+    for key, value in data.items():
         cmds.addAttr(container, longName=key, dataType="string")
         cmds.setAttr(container + "." + key, str(value), type="string")
+
+
+def update_container(container, data):
+    """Update container metadata attributes on `container`."""
+    node = (
+        container["objectName"]
+        if isinstance(container, dict)
+        else container
+    )
+    if cmds.attributeQuery(AYON_CONTAINER_ATTR, node=node, exists=True):
+        raw = cmds.getAttr(f"{node}.{AYON_CONTAINER_ATTR}")
+        try:
+            current = json.loads(raw) if raw else {}
+            if not isinstance(current, dict):
+                current = {}
+        except (TypeError, ValueError):
+            current = {}
+        current.update(data)
+        cmds.setAttr(
+            f"{node}.{AYON_CONTAINER_ATTR}",
+            json.dumps(current),
+            type="string",
+        )
+        return
+
+    for key, value in data.items():
+        lib.set_attribute(key, value, node)
 
 
 @lib.undo_chunk()

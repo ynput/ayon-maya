@@ -1,7 +1,6 @@
 import maya.cmds as cmds
 from ayon_core.settings import get_project_settings
-from ayon_maya.api.lib import set_attribute
-from ayon_maya.api.pipeline import imprint_container
+from ayon_maya.api.pipeline import imprint_container, update_container
 from ayon_maya.api import plugin
 from ayon_maya.api.plugin import get_load_color_for_product_base_type
 
@@ -63,7 +62,7 @@ class GpuCacheLoader(plugin.Loader):
             namespace=namespace,
             context=context,
             loader=self.__class__.__name__,
-            prefix="AYON_")
+            as_json=True)
 
         self[:] = [transform, cache]
         return cache
@@ -79,11 +78,13 @@ class GpuCacheLoader(plugin.Loader):
         cmds.setAttr(cache + ".cacheFileName", path, type="string")
 
         # Update metadata
-        for key, value in [
-            ("AYON_representation", context["representation"]["id"]),
-            ("AYON_project_name", context["project"]["name"]),
-        ]:
-            set_attribute(key, value, cache)
+        update_container(
+            cache,
+            {
+                "representation": context["representation"]["id"],
+                "project_name": context["project"]["name"],
+            },
+        )
 
     def switch(self, container, context):
         self.update(container, context)
@@ -131,11 +132,13 @@ class GpuCacheLoader(plugin.Loader):
         for cache in caches:
             cmds.setAttr(cache + ".cacheFileName", path, type="string")
 
-        for key, value in [
-            ("representation", context["representation"]["id"]),
-            ("project_name", context["project"]["name"]),
-        ]:
-            set_attribute(key, value, container["objectName"])
+        update_container(
+            container["objectName"],
+            {
+                "representation": context["representation"]["id"],
+                "project_name": context["project"]["name"],
+            },
+        )
 
     def _legacy_remove(self, container):
         members = cmds.sets(container['objectName'], query=True)
