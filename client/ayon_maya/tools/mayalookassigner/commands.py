@@ -102,7 +102,21 @@ def create_folder_id_hash(nodes):
     return dict(node_id_hash)
 
 
-def create_items_from_nodes(nodes):
+def get_scene_project_names():
+    """Return names of projects that containers in the scene are loaded from.
+
+    Returns:
+        set[str]: Project names.
+
+    """
+    current_project_name = get_current_project_name()
+    return {
+        container.get("project_name") or current_project_name
+        for container in registered_host().ls()
+    }
+
+
+def create_items_from_nodes(nodes, project_name):
     """Create an item for the view based the container and content of it
 
     It fetches the look document based on the folder id found in the content.
@@ -113,6 +127,7 @@ def create_items_from_nodes(nodes):
 
     Args:
         nodes (list): list of maya nodes
+        project_name (str): Project to find the folders and looks in.
 
     Returns:
         list of dicts
@@ -127,7 +142,6 @@ def create_items_from_nodes(nodes):
         log.warning("No id hashes")
         return folder_view_items
 
-    project_name = get_current_project_name()
     folder_ids = set(id_hashes.keys())
 
     # Ignore invalid ids
@@ -144,21 +158,25 @@ def create_items_from_nodes(nodes):
         for folder_entity in folder_entities
     }
 
+    looks_by_folder_id = defaultdict(list)
+    for product_entity in lib.list_looks(project_name, folder_entities_by_id):
+        looks_by_folder_id[product_entity["folderId"]].append(product_entity)
+
     for folder_id, id_nodes in id_hashes.items():
         folder_entity = folder_entities_by_id.get(folder_id)
         # Skip if folder id is not found
         if not folder_entity:
             log.warning(
-                "Id found on {num} nodes for which no folder is found database,"
-                " skipping '{folder_id}'".format(
+                "Id found on {num} nodes for which no folder is found in"
+                " project '{project_name}', skipping '{folder_id}'".format(
                     num=len(id_nodes),
+                    project_name=project_name,
                     folder_id=folder_id
                 )
             )
             continue
 
-        # Collect available look products for this folder
-        looks = lib.list_looks(project_name, folder_entity["id"])
+        looks = looks_by_folder_id[folder_entity["id"]]
 
         # Collect namespaces the folder is found in
         namespaces = set()
@@ -168,6 +186,7 @@ def create_items_from_nodes(nodes):
 
         folder_view_items.append({
             "label": folder_entity["path"],
+            "project_name": project_name,
             "folder_entity": folder_entity,
             "looks": looks,
             "namespaces": namespaces
