@@ -29,11 +29,9 @@ from ayon_core.lib import (
 )
 from ayon_core.pipeline import (
     get_current_project_name,
-    register_loader_plugin_path,
     register_inventory_action_path,
     register_creator_plugin_path,
     register_workfile_build_plugin_path,
-    deregister_loader_plugin_path,
     deregister_inventory_action_path,
     deregister_creator_plugin_path,
     deregister_workfile_build_plugin_path,
@@ -41,7 +39,11 @@ from ayon_core.pipeline import (
     AVALON_CONTAINER_ID,
     registered_host,
 )
-from ayon_core.pipeline.load import any_outdated_containers
+from ayon_core.pipeline.load import (
+    any_outdated_containers,
+    deregister_load_plugin_path,
+    register_load_plugin_path,
+)
 from ayon_core.pipeline.workfile import get_workdir
 from ayon_core.pipeline.workfile.lock_workfile import (
     create_workfile_lock,
@@ -104,7 +106,7 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         pyblish.api.register_host("mayapy")
         pyblish.api.register_host("maya")
 
-        register_loader_plugin_path(LOAD_PATH)
+        register_load_plugin_path(LOAD_PATH)
         register_creator_plugin_path(CREATE_PATH)
         register_inventory_action_path(INVENTORY_PATH)
         register_workfile_build_plugin_path(WORKFILE_BUILD_PATH)
@@ -468,7 +470,7 @@ def uninstall():
     pyblish.api.deregister_host("mayapy")
     pyblish.api.deregister_host("maya")
 
-    deregister_loader_plugin_path(LOAD_PATH)
+    deregister_load_plugin_path(LOAD_PATH)
     deregister_creator_plugin_path(CREATE_PATH)
     deregister_inventory_action_path(INVENTORY_PATH)
     deregister_workfile_build_plugin_path(WORKFILE_BUILD_PATH)

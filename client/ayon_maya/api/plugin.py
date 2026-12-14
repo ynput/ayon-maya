@@ -22,7 +22,14 @@ from ayon_core.pipeline import (
 )
 from ayon_core.pipeline.create import TaskNotSetError, TemplateFillError
 from ayon_core.pipeline.entity_uri import parse_ayon_entity_uri
-from ayon_core.pipeline.load import LoadError
+from ayon_core.pipeline.load import (
+    ContainerItem,
+    LoadError,
+    LoadItem,
+    LoadItemResult,
+    LoadPlugin,
+    RepresentationContext,
+)
 from ayon_core.settings import get_project_settings
 
 from maya import cmds
@@ -31,7 +38,7 @@ from pyblish.api import ContextPlugin, InstancePlugin
 
 from . import lib
 from .lib import imprint, read, unlocked
-from .pipeline import containerise
+from .pipeline import containerise, parse_container
 
 log = Logger.get_logger()
 SETTINGS_CATEGORY = "maya"
@@ -1172,6 +1179,59 @@ class MayaLoader(LoaderPlugin):
     """Base class for loader plugins."""
 
     settings_category = SETTINGS_CATEGORY
+
+
+class MayaLoadPlugin(LoadPlugin):
+    """Base class for Maya load plugins.
+
+    The scene is listed once for all plugins by 'MayaHost.get_containers',
+        plugins don't scan the scene for their containers. Each batch runs
+        in one undo chunk.
+    """
+    skip_discovery = True
+    settings_category = SETTINGS_CATEGORY
+
+    def load_batch(self, items: list[LoadItem]) -> list[LoadItemResult]:
+        with lib.undo_chunk():
+            return super().load_batch(items)
+
+    def update_batch(
+        self, items: list[tuple[ContainerItem, RepresentationContext]]
+    ) -> list[LoadItemResult]:
+        with lib.undo_chunk():
+            return super().update_batch(items)
+
+    def remove_batch(
+        self, containers: list[ContainerItem]
+    ) -> list[LoadItemResult]:
+        with lib.undo_chunk():
+            return super().remove_batch(containers)
+
+    def containerise(
+        self,
+        context: RepresentationContext,
+        name: str,
+        namespace: str,
+        nodes: list[str],
+        suffix: str = "CON",
+    ) -> ContainerItem:
+        """Bundle nodes into a container set of this plugin.
+
+        Returns:
+            ContainerItem: Container of the set.
+
+        """
+        node = containerise(
+            name=name,
+            namespace=namespace,
+            nodes=nodes,
+            context=context.to_legacy_dict(),
+            loader=self.identifier,
+            suffix=suffix,
+        )
+        return self.load_context.container_from_host_record(
+            parse_container(node)
+        )
 
 
 class MayaInstancePlugin(InstancePlugin):
