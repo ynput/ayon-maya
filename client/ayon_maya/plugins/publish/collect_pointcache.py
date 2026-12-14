@@ -16,13 +16,13 @@ class CollectPointcache(plugin.MayaInstancePlugin):
                             exactType="objectSet"):
             # Find proxy_SET objectSet in the instance for proxy meshes
             if node.endswith("proxy_SET"):
+                proxy_set = node
                 members = cmds.sets(node, query=True)
                 if members is None:
                     self.log.debug("Skipped empty proxy_SET: \"%s\" " % node)
-                    continue
+                    break
                 self.log.debug("Found proxy set: {}".format(node))
 
-                proxy_set = node
                 instance.data["proxy"] = []
                 instance.data["proxyRoots"] = []
                 for member in members:
