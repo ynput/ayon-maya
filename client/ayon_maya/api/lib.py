@@ -27,8 +27,6 @@ from ayon_core.pipeline import (
     get_current_project_name,
     get_current_folder_path,
     discover_loader_plugins,
-    loaders_from_representation,
-    load_container,
     registered_host,
     AVALON_CONTAINER_ID,
     AVALON_INSTANCE_ID,
@@ -36,7 +34,12 @@ from ayon_core.pipeline import (
     AYON_CONTAINER_ID,
     Anatomy,
 )
-from ayon_core.pipeline.load import get_representation_path_with_anatomy
+from ayon_core.pipeline.load import (
+    get_representation_context,
+    get_representation_path_with_anatomy,
+    loaders_from_repre_context,
+    load_with_repre_context,
+)
 from ayon_core.lib import NumberDef
 from ayon_core.pipeline.context_tools import get_current_task_entity
 from ayon_core.pipeline.create import CreateContext
@@ -83,6 +86,15 @@ DISPLAY_LIGHTS_ENUM = [
     {"label": "Flat Lighting", "value": "flat"},
     {"label": "No Lights", "value": "none"}
 ]
+
+# Review instance transparency values to `transparencyAlgorithm` enum indices
+TRANSPARENCY_ALGORITHMS = {
+    "simple": 0,
+    "object sorting": 1,
+    "weighted average": 2,
+    "depth peeling": 3,
+    "alpha cut": 5,
+}
 
 
 class RigSetsNotExistError(RuntimeError):
@@ -161,6 +173,9 @@ def suspended_refresh(suspend=True):
 def maintained_selection():
     """Maintain selection during context
 
+    The Select tool is active during the context, so selections made in it
+    are not filtered by the user's current tool, e.g. Insert Edge Loop.
+
     Example:
         >>> scene = cmds.file(new=True, force=True)
         >>> node = cmds.createNode("transform", name="Test")
@@ -173,15 +188,16 @@ def maintained_selection():
     """
 
     previous_selection = cmds.ls(selection=True, long=True)
-    try:
-        yield
-    finally:
-        if previous_selection:
-            cmds.select(previous_selection,
-                        replace=True,
-                        noExpand=True)
-        else:
-            cmds.select(clear=True)
+    with tool("selectSuperContext"):
+        try:
+            yield
+        finally:
+            if previous_selection:
+                cmds.select(previous_selection,
+                            replace=True,
+                            noExpand=True)
+            else:
+                cmds.select(clear=True)
 
 
 def reload_all_udim_tile_previews():
@@ -336,9 +352,16 @@ def generate_capture_preset(instance, camera, path,
         viewport_options["displayLights"] = instance.data["displayLights"]
 
     # Override transparency if requested.
-    transparency = instance.data.get("transparency", 0)
-    if transparency != 0:
-        preset["viewport2_options"]["transparencyAlgorithm"] = transparency
+    transparency = instance.data.get("transparency", "preset")
+    if transparency != "preset":
+        algorithm = TRANSPARENCY_ALGORITHMS.get(transparency)
+        if algorithm is None:
+            log.warning(
+                f"Unknown transparency '{transparency}', using the capture "
+                "preset's transparency instead."
+            )
+        else:
+            preset["viewport2_options"]["transparencyAlgorithm"] = algorithm
 
     # Update preset with current panel setting
     # if override_viewport_options is turned off
@@ -1268,7 +1291,13 @@ def maintained_selection_api():
 def tool(context):
     """Set a tool context during the context manager.
 
+    Does nothing in batch mode, which has no tool contexts.
+
     """
+    if IS_HEADLESS:
+        yield
+        return
+
     original = cmds.currentCtx()
     try:
         cmds.setToolTo(context)
@@ -2009,36 +2038,112 @@ def get_representation_path_by_project(project_name, repre_entity):
 
 
 # region LOOKDEV
-def list_looks(project_name, folder_id):
-    """Return all look products for the given folder.
+# Last version of each look product that has an active `ma` representation.
+# Filtering representations on the server instead of querying them per
+# version keeps the query fast for many looks.
+_LOOKS_QUERY = """
+query MayaLooks(
+    $projectName: String!,
+    $folderIds: [String!],
+    $productFilter: String,
+    $representationFilter: String,
+    $after: String
+) {
+  project(name: $projectName) {
+    versions(
+      folderIds: $folderIds,
+      latestOnly: true,
+      productFilter: $productFilter,
+      representationFilter: $representationFilter,
+      first: 1000,
+      after: $after
+    ) {
+      pageInfo { endCursor hasNextPage }
+      edges { node {
+        productId
+        active
+        product { name folderId }
+      } }
+    }
+  }
+}
+"""
 
-    This assumes all look products start with "look*" in their names.
+
+def list_looks(project_name, folder_ids):
+    """Return the look products of the folders that can be assigned in Maya.
+
+    Only products whose last version is active and has an active `ma`
+    look file are returned, as used by `assign_look_by_version`. Looks
+    published by other hosts are skipped.
+
+    Args:
+        project_name (str): Project name.
+        folder_ids (Iterable[str]): Folder ids.
 
     Returns:
-        list[dict[str, Any]]: List of look products.
+        list[dict[str, Any]]: Look products with `id`, `name` and
+            `folderId`.
 
     """
+    folder_ids = list(folder_ids)
+    if not folder_ids:
+        return []
+
     # TODO this should filter by 'product_base_types'
     # - can be used only with server version >= 1.14.0
-    return list(ayon_api.get_products(
-        project_name, folder_ids=[folder_id], product_types={"look"}
-    ))
+    variables = {
+        "projectName": project_name,
+        "folderIds": folder_ids,
+        "productFilter": json.dumps({"conditions": [
+            {"key": "product_type", "operator": "in", "value": ["look"]},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "representationFilter": json.dumps({"conditions": [
+            {"key": "name", "operator": "eq", "value": "ma"},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "after": None,
+    }
+    con = ayon_api.get_server_api_connection()
+    output = []
+    while True:
+        response = con.query_graphql(_LOOKS_QUERY, variables)
+        if response.errors:
+            raise RuntimeError(
+                f"Failed to query looks: {response.errors}"
+            )
+        versions = response.data["data"]["project"]["versions"]
+        for edge in versions["edges"]:
+            version = edge["node"]
+            if version["active"]:
+                output.append(
+                    {"id": version["productId"], **version["product"]}
+                )
+
+        page_info = versions["pageInfo"]
+        if not page_info["hasNextPage"]:
+            return output
+        variables["after"] = page_info["endCursor"]
 
 
-def assign_look_by_version(nodes, version_id):
+def assign_look_by_version(nodes, version_id, project_name=None):
     """Assign nodes a specific published look version by id.
 
     This assumes the nodes correspond with the asset.
 
     Args:
         nodes(list): nodes to assign look to
-        version_id (bson.ObjectId): database id of the version
+        version_id (str): Id of the look version.
+        project_name (Optional[str]): Project the look version belongs to.
+            Defaults to the current project.
 
     Returns:
         None
     """
 
-    project_name = get_current_project_name()
+    if project_name is None:
+        project_name = get_current_project_name()
 
     # Get representations of shader file and relationships
     representations = list(ayon_api.get_representations(
@@ -2064,15 +2169,18 @@ def assign_look_by_version(nodes, version_id):
         log.info("Using look for the first time ..")
 
         # Load file
+        repre_context = get_representation_context(
+            project_name, look_representation
+        )
         _loaders = discover_loader_plugins()
-        loaders = loaders_from_representation(_loaders, representation_id)
+        loaders = loaders_from_repre_context(_loaders, repre_context)
         Loader = next((i for i in loaders if i.__name__ == "LookLoader"), None)
         if Loader is None:
             raise RuntimeError("Could not find LookLoader, this is a bug")
 
         # Reference the look file
         with maintained_selection():
-            container_node = load_container(Loader, look_representation)
+            container_node = load_with_repre_context(Loader, repre_context)
 
     # Get container members
     shader_nodes = get_container_members(container_node)
@@ -2692,7 +2800,8 @@ def get_frame_range(
     Args:
         include_animation_range (bool, optional): Whether to include
             `animationStart` and `animationEnd` keys to define the outer
-            range of the timeline. It is excluded by default.
+            range of the timeline, and `renderStart` and `renderEnd` keys
+            to define the render range. They are excluded by default.
         task_entity (dict, optional): Task entity to use.
             If not provided, the current task entity is used.
             This is mostly used for optimization purposes.
@@ -2735,8 +2844,9 @@ def get_frame_range(
         "handleEnd": handle_end
     }
     if include_animation_range:
-        # The animation range values are only included to define whether
-        # the Maya time slider should include the handles or not.
+        # The animation and render range values are only included to define
+        # whether the Maya time slider and render range should include the
+        # handles or not.
         # Some usages of this function use the full dictionary to define
         # instance attributes for which we want to exclude the animation
         # keys. That is why these are excluded by default.
@@ -2748,20 +2858,29 @@ def get_frame_range(
 
         include_handles_settings = project_settings["maya"]["include_handles"]
 
-        animation_start = frame_start
-        animation_end = frame_end
+        animation_start = render_start = frame_start
+        animation_end = render_end = frame_end
 
         include_handles = include_handles_settings["include_handles_default"]
+        include_handles_render = include_handles_settings[
+            "include_handles_render_default"
+        ]
         for item in include_handles_settings["per_task_type"]:
             if task_type in item["task_type"]:
                 include_handles = item["include_handles"]
+                include_handles_render = item["include_handles_render"]
                 break
         if include_handles:
             animation_start -= int(handle_start)
             animation_end += int(handle_end)
+        if include_handles_render:
+            render_start -= int(handle_start)
+            render_end += int(handle_end)
 
         frame_range["animationStart"] = animation_start
         frame_range["animationEnd"] = animation_end
+        frame_range["renderStart"] = render_start
+        frame_range["renderEnd"] = render_end
 
     return frame_range
 
@@ -2805,21 +2924,23 @@ def reset_frame_range(
 
     frame_start = frame_range["frameStart"]
     frame_end = frame_range["frameEnd"]
-    animation_start = frame_range["animationStart"]
-    animation_end = frame_range["animationEnd"]
 
     if playback:
         cmds.playbackOptions(
             minTime=frame_start,
             maxTime=frame_end,
-            animationStartTime=animation_start,
-            animationEndTime=animation_end
+            animationStartTime=frame_range["animationStart"],
+            animationEndTime=frame_range["animationEnd"]
         )
         cmds.currentTime(frame_start)
 
     if render:
-        cmds.setAttr("defaultRenderGlobals.startFrame", animation_start)
-        cmds.setAttr("defaultRenderGlobals.endFrame", animation_end)
+        cmds.setAttr(
+            "defaultRenderGlobals.startFrame", frame_range["renderStart"]
+        )
+        cmds.setAttr(
+            "defaultRenderGlobals.endFrame", frame_range["renderEnd"]
+        )
 
 
 def reset_scene_resolution(task_entity=None):
@@ -3630,13 +3751,14 @@ def set_colorspace(project_settings=None):
 
     is_ocio_set = bool(os.environ.get("OCIO"))
     if not is_ocio_set:
-        # Set the Maya 2022+ default OCIO v2 config file path
-        log.info("Setting default Maya OCIO v2 config")
-        # Note: Setting "" as value also sets this default however
+        # Set one of Maya's built-in OCIO config file paths
+        ocio_config = imageio["workfile"]["ocio_config"]
+        log.info("Setting Maya built-in OCIO config: %s", ocio_config)
+        # Note: Setting "" as value also sets the default config however
         # introduces a bug where launching a file on startup will prompt
         # to save the empty scene before it, so we set using the path.
-        # This value has been the same for 2022, 2023 and 2024.
-        path = "<MAYA_RESOURCES>/OCIO-configs/Maya2022-default/config.ocio"
+        path = "<MAYA_RESOURCES>/OCIO-configs/{}/config.ocio".format(
+            ocio_config)
         cmds.colorManagementPrefs(edit=True, configFilePath=path)
 
     # set rendering space and view transform

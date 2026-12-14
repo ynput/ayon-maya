@@ -50,9 +50,10 @@ class BasicCreatorModel(BaseSettingsModel):
 
 
 class CreateLookModel(BasicCreatorModel):
-    make_tx: bool = SettingsField(title="Make tx files")
-    rs_tex: bool = SettingsField(title="Make Redshift texture files")
+    make_tx: bool = SettingsField(False, title="Make tx files")
+    rs_tex: bool = SettingsField(False, title="Make Redshift texture files")
     include_texture_reference_objects: bool = SettingsField(
+        False,
         title="Texture Reference Objects"
     )
 
@@ -70,12 +71,12 @@ class CreateUnrealSkeletalMeshModel(BasicCreatorModel):
 
 
 class CreateMultiverseLookModel(BasicCreatorModel):
-    publish_mip_map: bool = SettingsField(title="publish_mip_map")
+    publish_mip_map: bool = SettingsField(False, title="publish_mip_map")
 
 
 class BasicExportMeshModel(BasicCreatorModel):
-    write_face_sets: bool = SettingsField(title="Write Face Sets")
-    include_shaders: bool = SettingsField(title="Include Shaders")
+    write_face_sets: bool = SettingsField(False, title="Write Face Sets")
+    include_shaders: bool = SettingsField(False, title="Include Shaders")
 
 
 class CreateAnimationModel(BaseSettingsModel):
@@ -93,13 +94,16 @@ class CreateAnimationModel(BaseSettingsModel):
         ),
     )
     include_parent_hierarchy: bool = SettingsField(
+        False,
         title="Include Parent Hierarchy")
     include_user_defined_attributes: bool = SettingsField(
+        False,
         title="Include User Defined Attributes")
 
 
 class CreatePointCacheModel(BasicCreatorModel):
     include_user_defined_attributes: bool = SettingsField(
+        False,
         title="Include User Defined Attributes"
     )
 
@@ -132,44 +136,54 @@ class MayaUsdCreatorModel(BasicCreatorModel):
 
 
 class CreateProxyAlembicModel(BasicCreatorModel):
-    write_color_sets: bool = SettingsField(title="Write Color Sets")
-    write_face_sets: bool = SettingsField(title="Write Face Sets")
+    write_color_sets: bool = SettingsField(False, title="Write Color Sets")
+    write_face_sets: bool = SettingsField(False, title="Write Face Sets")
 
 
 class CreateAssModel(BasicCreatorModel):
-    expandProcedurals: bool = SettingsField(title="Expand Procedurals")
-    motionBlur: bool = SettingsField(title="Motion Blur")
+    expandProcedurals: bool = SettingsField(False, title="Expand Procedurals")
+    motionBlur: bool = SettingsField(False, title="Motion Blur")
     motionBlurKeys: int = SettingsField(2, title="Motion Blur Keys")
     motionBlurLength: float = SettingsField(0.5, title="Motion Blur Length")
-    maskOptions: bool = SettingsField(title="Export Options")
-    maskCamera: bool = SettingsField(title="Export Cameras")
-    maskLight: bool = SettingsField(title="Export Lights")
-    maskShape: bool = SettingsField(title="Export Shapes")
-    maskShader: bool = SettingsField(title="Export Shaders")
-    maskOverride: bool = SettingsField(title="Export Override Nodes")
-    maskDriver: bool = SettingsField(title="Export Drivers")
-    maskFilter: bool = SettingsField(title="Export Filters")
-    maskColor_manager: bool = SettingsField(title="Export Color Managers")
-    maskOperator: bool = SettingsField(title="Export Operators")
-    maskImager: bool = SettingsField(title="Export Imagers")
-    boundingBox: bool = SettingsField(title="Export Bounding Box")
-    compressed: bool = SettingsField(title="Use gzip Compression (.ass.gz)")
+    maskOptions: bool = SettingsField(False, title="Export Options")
+    maskCamera: bool = SettingsField(False, title="Export Cameras")
+    maskLight: bool = SettingsField(False, title="Export Lights")
+    maskShape: bool = SettingsField(False, title="Export Shapes")
+    maskShader: bool = SettingsField(False, title="Export Shaders")
+    maskOverride: bool = SettingsField(False, title="Export Override Nodes")
+    maskDriver: bool = SettingsField(False, title="Export Drivers")
+    maskFilter: bool = SettingsField(False, title="Export Filters")
+    maskColor_manager: bool = SettingsField(
+        False,
+        title="Export Color Managers"
+    )
+    maskOperator: bool = SettingsField(False, title="Export Operators")
+    maskImager: bool = SettingsField(False, title="Export Imagers")
+    boundingBox: bool = SettingsField(False, title="Export Bounding Box")
+    compressed: bool = SettingsField(
+        False,
+        title="Use gzip Compression (.ass.gz)"
+    )
 
 
 class CreateReviewModel(BasicCreatorModel):
     useMayaTimeline: bool = SettingsField(
+        False,
         title="Use Maya Timeline for Frame Range."
     )
 
 
 class CreateVrayProxyModel(BasicCreatorModel):
-    vrmesh: bool = SettingsField(title="VrMesh")
-    alembic: bool = SettingsField(title="Alembic")
+    vrmesh: bool = SettingsField(False, title="VrMesh")
+    alembic: bool = SettingsField(False, title="Alembic")
 
 
 class CreateSetDressModel(BasicCreatorModel):
-    exactSetMembersOnly: bool = SettingsField(title="Exact Set Members Only")
-    shader: bool = SettingsField(title="Include shader")
+    exactSetMembersOnly: bool = SettingsField(
+        False,
+        title="Exact Set Members Only"
+    )
+    shader: bool = SettingsField(False, title="Include shader")
 
 
 class CreatorsModel(BaseSettingsModel):
