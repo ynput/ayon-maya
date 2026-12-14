@@ -315,17 +315,11 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         prefix = prefix.replace("{aov_separator}", aov_separator)
 
         if renderer == "arnold":
-            if cmds.getAttr("defaultArnoldDriver.mergeAOVs"):
-                aov_token = f"(?:{cls.R_AOV_TOKEN.pattern})"
-                separator = re.escape(aov_separator)
-                prefix = re.sub(
-                    f"{separator}{aov_token}|{aov_token}{separator}?",
-                    "",
-                    prefix,
-                    flags=re.IGNORECASE
-                )
-            elif not re.search(cls.R_AOV_TOKEN, prefix):
-                prefix += aov_separator + "<RenderPass>"
+            prefix = RenderSettings.get_arnold_image_prefix(
+                prefix,
+                aov_separator,
+                cmds.getAttr("defaultArnoldDriver.mergeAOVs")
+            )
 
         return prefix
 
