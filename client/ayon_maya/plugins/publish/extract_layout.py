@@ -50,6 +50,14 @@ class Container:
 
 
 @attr.define
+class ContainerInfo:
+    """Resolved AYON entities for a loaded container."""
+    container: Container
+    product_entity: dict[str, Any]
+    representation_entity: dict[str, Any]
+
+
+@attr.define
 class LayoutElement:
     """Single element representing a loaded container in the layout.json"""
     # Loaded representation
@@ -176,40 +184,18 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
             included_containers, node_to_scene_container
         )
 
-        (
-            representations_by_key,
-            product_id_by_version_key,
-            products_by_key,
-        ) = self._query_container_entities(included_containers)
+        container_infos = self._query_container_entities(included_containers)
 
         # Process each container found in the layout instance
         elements: list[LayoutElement] = []
         with maintained_time():
             if sample_frame is not None:
                 cmds.currentTime(sample_frame)
-            for container in included_containers:
-                key = (container.project_name, container.representation)
-                representation = representations_by_key.get(key)
-                if not representation:
-                    self.log.warning(
-                        "Representation not found in project"
-                        f" '{container.project_name}'"
-                        f" for container: {container}"
-                    )
-                    continue
-
-                version_id: str = representation["versionId"]
-                product_id = product_id_by_version_key[
-                    (container.project_name, version_id)
-                ]
-                product_entity = products_by_key[
-                    (container.project_name, product_id)
-                ]
-
+            for info in container_infos:
                 element = self.get_container_element(
-                    container=container,
-                    representation=representation,
-                    product_entity=product_entity,
+                    container=info.container,
+                    representation=info.representation_entity,
+                    product_entity=info.product_entity,
                     allow_obj_transforms=allow_obj_transforms,
                     sample_frame=sample_frame,
                 )
@@ -243,64 +229,89 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
     def _query_container_entities(
         self,
         containers: set[Container],
-    ) -> tuple[
-        dict[tuple[str, str], dict[str, Any]],
-        dict[tuple[str, str], str],
-        dict[tuple[str, str], dict[str, Any]],
-    ]:
+    ) -> list[ContainerInfo]:
         """Query representations, versions, and products once per project."""
-        repre_ids_by_project_name: dict[str, set[str]] = (
-            collections.defaultdict(set)
+        containers_by_project_name: dict[str, list[Container]] = (
+            collections.defaultdict(list)
         )
         for container in containers:
-            repre_ids_by_project_name[container.project_name].add(
-                container.representation
+            containers_by_project_name[container.project_name].append(
+                container
             )
 
-        representations_by_key: dict[tuple[str, str], dict[str, Any]] = {}
-        product_id_by_version_key: dict[tuple[str, str], str] = {}
-        products_by_key: dict[tuple[str, str], dict[str, Any]] = {}
-
-        for project_name, representation_ids in (
-            repre_ids_by_project_name.items()
+        container_infos: list[ContainerInfo] = []
+        for project_name, project_containers in (
+            containers_by_project_name.items()
         ):
-            project_representations = list(ayon_api.get_representations(
-                project_name,
-                representation_ids=representation_ids,
-                fields={"id", "versionId", "context", "name"},
-            ))
-            if not project_representations:
-                continue
-
-            for repre in project_representations:
-                representations_by_key[(project_name, repre["id"])] = repre
-
-            version_ids = {r["versionId"] for r in project_representations}
-            project_product_ids: set[str] = set()
-            for version in ayon_api.get_versions(
-                project_name,
-                version_ids=version_ids,
-                fields={"id", "productId"},
-            ):
-                product_id_by_version_key[(project_name, version["id"])] = (
-                    version["productId"]
+            representation_ids = {
+                container.representation for container in project_containers
+            }
+            representations_by_id = {
+                repre["id"]: repre
+                for repre in ayon_api.get_representations(
+                    project_name,
+                    representation_ids=representation_ids,
+                    fields={"id", "versionId", "context", "name"},
                 )
-                project_product_ids.add(version["productId"])
+            }
+            version_ids = {
+                repre["versionId"] for repre in representations_by_id.values()
+            }
+            product_id_by_version_id: dict[str, str] = {}
+            if version_ids:
+                product_id_by_version_id = {
+                    version["id"]: version["productId"]
+                    for version in ayon_api.get_versions(
+                        project_name,
+                        version_ids=version_ids,
+                        fields={"id", "productId"},
+                    )
+                }
 
-            if not project_product_ids:
-                continue
+            product_ids = set(product_id_by_version_id.values())
+            products_by_id: dict[str, dict[str, Any]] = {}
+            if product_ids:
+                products_by_id = {
+                    product["id"]: product
+                    for product in ayon_api.get_products(
+                        project_name,
+                        product_ids=product_ids,
+                    )
+                }
 
-            for product in ayon_api.get_products(
-                project_name,
-                product_ids=project_product_ids,
-            ):
-                products_by_key[(project_name, product["id"])] = product
+            for container in project_containers:
+                representation = representations_by_id.get(
+                    container.representation
+                )
+                if not representation:
+                    self.log.warning(
+                        "Representation not found in project"
+                        f" '{container.project_name}'"
+                        f" for container: {container}"
+                    )
+                    continue
 
-        return (
-            representations_by_key,
-            product_id_by_version_key,
-            products_by_key,
-        )
+                product_id = product_id_by_version_id.get(
+                    representation["versionId"]
+                )
+                product_entity = (
+                    products_by_id.get(product_id) if product_id else None
+                )
+                if not product_entity:
+                    self.log.warning(
+                        "Product not found in project"
+                        f" '{container.project_name}'"
+                        f" for container: {container}"
+                    )
+                    continue
+
+                container_infos.append(ContainerInfo(
+                    container=container,
+                    product_entity=product_entity,
+                    representation_entity=representation,
+                ))
+
+        return container_infos
 
     def include_layout_loader_children(
         self,
