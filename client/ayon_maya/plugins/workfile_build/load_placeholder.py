@@ -1,6 +1,7 @@
 from __future__ import annotations
 from maya import cmds
 
+from ayon_core.pipeline.load import ContainerItem
 from ayon_core.pipeline.workfile.workfile_template_builder import (
     PlaceholderLoadMixin,
     LoadPlaceholderItem
@@ -80,6 +81,8 @@ class MayaPlaceholderLoadPlugin(MayaPlaceholderPlugin, PlaceholderLoadMixin):
         return self.get_load_plugin_options(options)
 
     def load_succeed(self, placeholder, container):
+        if isinstance(container, ContainerItem):
+            container = container.scene_identifier
         self._parent_in_hierarchy(placeholder, container)
 
     def _parent_in_hierarchy(self, placeholder, container):
