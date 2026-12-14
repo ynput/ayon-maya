@@ -304,10 +304,18 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
             self.log.debug(data["rrPathName"])
 
         if self.sync_workfile_version:
-            data["version"] = context.data["version"]
-            for _instance in context:
-                if _instance.data["productBaseType"] == "workfile":
-                    _instance.data["version"] = context.data["version"]
+            version = context.data.get("version")
+            if version is None:
+                self.log.warning(
+                    "Unable to sync workfile version because no context "
+                    "version was found. Make sure the workfile is saved "
+                    "with a version number in its name."
+                )
+            else:
+                data["version"] = version
+                for _instance in context:
+                    if _instance.data["productBaseType"] == "workfile":
+                        _instance.data["version"] = version
 
         # Define nice label
         label = "{0} ({1})".format(layer_name, instance.data["folderPath"])
