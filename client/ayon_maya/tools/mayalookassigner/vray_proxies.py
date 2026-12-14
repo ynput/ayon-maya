@@ -51,13 +51,16 @@ def assign_vrayproxy_shaders(vrayproxy, assignments):
             index += 1
 
 
-def vrayproxy_assign_look(vrayproxy, product_name="lookMain"):
-    # type: (str, str) -> None
+def vrayproxy_assign_look(vrayproxy, product_name="lookMain",
+                          project_name=None):
+    # type: (str, str, Optional[str]) -> None
     """Assign look to vray proxy.
 
     Args:
         vrayproxy (str): Name of vrayproxy to apply look to.
         product_name (str): Name of look product.
+        project_name (Optional[str]): Project to find the look in.
+            Defaults to the current project.
 
     Returns:
         None
@@ -76,7 +79,8 @@ def vrayproxy_assign_look(vrayproxy, product_name="lookMain"):
         folder_id = node_id.split(":", 1)[0]
         node_ids_by_asset_id[folder_id].add(node_id)
 
-    project_name = get_current_project_name()
+    if project_name is None:
+        project_name = get_current_project_name()
     for folder_id, node_ids in node_ids_by_asset_id.items():
 
         # Get latest look version
@@ -93,8 +97,8 @@ def vrayproxy_assign_look(vrayproxy, product_name="lookMain"):
             continue
         version_id = version_entity["id"]
 
-        relationships = lib.get_look_relationships(version_id)
-        shadernodes, _ = lib.load_look(version_id)
+        relationships = lib.get_look_relationships(version_id, project_name)
+        shadernodes, _ = lib.load_look(version_id, project_name)
 
         # Get only the node ids and paths related to this asset
         # And get the shader edits the look supplies

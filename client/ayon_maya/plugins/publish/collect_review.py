@@ -65,8 +65,10 @@ class CollectReview(plugin.MayaInstancePlugin):
             )
 
             # Find the relevant publishing instance in the current context
-            reviewable_inst = next(inst for inst in context
-                                   if inst.name == reviewable_product)
+            reviewable_inst = next(
+                inst for inst in context
+                if inst.data.get("instance_node") == reviewable_product
+            )
             data = reviewable_inst.data
 
             self.log.debug(
@@ -100,6 +102,7 @@ class CollectReview(plugin.MayaInstancePlugin):
             data["panZoom"] = instance.data.get("panZoom", False)
             data["panel"] = instance.data["panel"]
             data["displayLights"] = display_lights
+            data["transparency"] = instance.data["transparency"]
             data["burninDataMembers"] = burninDataMembers
 
             for key, value in instance.data["publish_attributes"].items():
