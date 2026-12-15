@@ -1,92 +1,12 @@
 """A module containing generic loader actions that will display in the Loader.
 
 """
-from ayon_core.pipeline import load
 from ayon_core.lib import BoolDef
 from ayon_maya.api.lib import (
     maintained_selection,
     get_custom_namespace
 )
 import ayon_maya.api.plugin
-
-
-class SetFrameRangeLoader(load.LoaderPlugin):
-    """Set frame range excluding pre- and post-handles"""
-
-    product_base_types = {
-        "animation",
-        "camera",
-        "proxyAbc",
-        "pointcache",
-    }
-    product_types = product_base_types
-    representations = {"*"}
-    extensions = {"abc"}
-
-    label = "Set frame range"
-    order = 11
-    icon = "clock-o"
-    color = "white"
-
-    def load(self, context, name, namespace, data):
-
-        import maya.cmds as cmds
-
-        version_attributes = context["version"]["attrib"]
-        start = version_attributes.get("frameStart")
-        end = version_attributes.get("frameEnd")
-
-        if start is None or end is None:
-            print("Skipping setting frame range because start or "
-                  "end frame data is missing..")
-            return
-
-        cmds.playbackOptions(minTime=start,
-                             maxTime=end,
-                             animationStartTime=start,
-                             animationEndTime=end)
-
-
-class SetFrameRangeWithHandlesLoader(load.LoaderPlugin):
-    """Set frame range including pre- and post-handles"""
-
-    product_base_types = {
-        "animation",
-        "camera",
-        "proxyAbc",
-        "pointcache",
-    }
-    product_types = product_base_types
-    representations = {"*"}
-    extensions = {"abc"}
-
-    label = "Set frame range (with handles)"
-    order = 12
-    icon = "clock-o"
-    color = "white"
-
-    def load(self, context, name, namespace, data):
-
-        import maya.cmds as cmds
-
-        version_attributes = context["version"]["attrib"]
-
-        start = version_attributes.get("frameStart")
-        end = version_attributes.get("frameEnd")
-
-        if start is None or end is None:
-            print("Skipping setting frame range because start or "
-                  "end frame data is missing..")
-            return
-
-        # Include handles
-        start -= version_attributes.get("handleStart", 0)
-        end += version_attributes.get("handleEnd", 0)
-
-        cmds.playbackOptions(minTime=start,
-                             maxTime=end,
-                             animationStartTime=start,
-                             animationEndTime=end)
 
 
 class ImportMayaLoader(ayon_maya.api.plugin.Loader):
