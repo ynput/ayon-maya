@@ -1,7 +1,6 @@
 """Plugin for Ayon Maya API."""
 from __future__ import annotations
 import collections
-import contextlib
 import json
 import logging
 import os
@@ -34,7 +33,6 @@ from ayon_core.pipeline.load import (
     ContainerItem,
     LoadError,
     LoadItem,
-    LoadItemResult,
     LoadPlugin,
     RepresentationContext,
 )
@@ -1270,72 +1268,29 @@ class MayaLoadPlugin(LoadPlugin):
     """Base class for Maya load plugins.
 
     The scene is listed once for all plugins by 'MayaHost.get_containers',
-        plugins don't scan the scene for their containers. Each batch runs
-        in one undo chunk and has a cache for data its items share.
+        plugins don't scan the scene for their containers. Each operation
+        is one undo step, see 'MayaHost.load_operation'.
     """
     skip_discovery = True
     settings_category = SETTINGS_CATEGORY
-
-    def __init__(self, load_context, project_settings):
-        self._batch_cache: dict[Any, Any] = {}
-        self._in_batch = False
-        super().__init__(load_context, project_settings)
 
     def apply_settings(self, project_settings):
         super().apply_settings(project_settings)
         self.project_settings = project_settings
         self.load_settings = project_settings["maya"]["load"]
 
-    def load_batch(self, items: list[LoadItem]) -> list[LoadItemResult]:
-        with self.batch_scope():
-            return super().load_batch(items)
-
-    def update_batch(
-        self, items: list[tuple[ContainerItem, RepresentationContext]]
-    ) -> list[LoadItemResult]:
-        with self.batch_scope():
-            return super().update_batch(items)
-
-    def remove_batch(
-        self, containers: list[ContainerItem]
-    ) -> list[LoadItemResult]:
-        with self.batch_scope():
-            return super().remove_batch(containers)
-
-    def switch_batch(
-        self, items: list[tuple[ContainerItem, RepresentationContext]]
-    ) -> list[LoadItemResult]:
-        with self.batch_scope():
-            return super().switch_batch(items)
-
-    @contextlib.contextmanager
-    def batch_scope(self):
-        """Run a batch in one undo chunk and clear its cache afterwards.
-
-        A batch called within a batch, e.g. 'update_batch' by 'switch',
-            shares the scope of the outer batch.
-        """
-        if self._in_batch:
-            yield
-            return
-        self._in_batch = True
-        try:
-            with lib.undo_chunk():
-                yield
-        finally:
-            self._in_batch = False
-            self._batch_cache.clear()
-
     def get_create_context(self) -> CreateContext:
-        """CreateContext shared by the items of the current batch.
+        """CreateContext shared by the plugins of the current operation.
 
         Creating one discovers all creators and publish plugins, so it is
-            created once per batch, e.g. for animation instances of rigs.
+            created once per operation, e.g. for animation instances of
+            rigs.
         """
-        create_context = self._batch_cache.get("create_context")
+        data = self.load_context.operation_shared_data
+        create_context = data.get("create_context")
         if create_context is None:
             create_context = CreateContext(self.load_context.host)
-            self._batch_cache["create_context"] = create_context
+            data["create_context"] = create_context
         return create_context
 
     def containerise(
@@ -1513,7 +1468,8 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
         root value when storing referenced url into a workfile.
         Useful for remote workflows with SiteSync.
 
-        Settings and anatomy are queried once per project for a batch.
+        Settings and anatomy are queried once per project for an
+            operation.
 
         Args:
             file_url (str): Path to reference.
@@ -1523,8 +1479,9 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             str: Path to reference.
 
         """
-        key = ("root_anatomy", project_name)
-        if key not in self._batch_cache:
+        data = self.load_context.operation_shared_data
+        key = ("maya_root_anatomy", project_name)
+        if key not in data:
             if project_name == self.load_context.get_project_name():
                 settings = self.project_settings
             else:
@@ -1532,9 +1489,9 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             anatomy = None
             if settings["maya"]["dirmap"]["use_env_var_as_root"]:
                 anatomy = Anatomy(project_name)
-            self._batch_cache[key] = anatomy
+            data[key] = anatomy
 
-        anatomy = self._batch_cache[key]
+        anatomy = data[key]
         if anatomy is None:
             return file_url
         return anatomy.replace_root_with_env_key(file_url, "${{{}}}")

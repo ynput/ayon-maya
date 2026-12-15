@@ -149,9 +149,8 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
     icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
     def load_batch(self, items):
-        with self.batch_scope():
-            cmds.loadPlugin("AbcImport.mll", quiet=True)
-            return super().load_batch(items)
+        cmds.loadPlugin("AbcImport.mll", quiet=True)
+        return super().load_batch(items)
 
     def process_reference(
         self,
@@ -274,17 +273,16 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
         self._lock_camera_transforms(members)
 
     def remove_batch(self, containers):
-        with self.batch_scope():
-            # Rigs need their animation instances removed too
-            self._batch_cache["product_base_types"] = (
-                self.get_product_base_types(containers)
-            )
-            return super().remove_batch(containers)
+        # Rigs need their animation instances removed too
+        self.load_context.operation_shared_data[
+            "maya_reference_product_base_types"
+        ] = self.get_product_base_types(containers)
+        return super().remove_batch(containers)
 
     def remove(self, container: ContainerItem) -> None:
-        product_base_types = self._batch_cache.get("product_base_types")
-        if product_base_types is None:
-            product_base_types = self.get_product_base_types([container])
+        product_base_types = self.load_context.operation_shared_data[
+            "maya_reference_product_base_types"
+        ]
         if product_base_types.get(container.id) == "rig":
             # Special handling needed for rig containers
             self._remove_rig(container)
@@ -506,9 +504,8 @@ class MayaUSDReferenceLoader(ReferenceLoader):
     file_type = "USD Import"
 
     def load_batch(self, items):
-        with self.batch_scope():
-            cmds.loadPlugin("mayaUsdPlugin", quiet=True)
-            return super().load_batch(items)
+        cmds.loadPlugin("mayaUsdPlugin", quiet=True)
+        return super().load_batch(items)
 
     def process_reference(self, context, namespace, options):
         def bool_option(key, default):

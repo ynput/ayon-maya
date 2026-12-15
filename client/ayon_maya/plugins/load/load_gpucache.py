@@ -8,7 +8,7 @@ from ayon_core.pipeline.load import (
     RepresentationContext,
 )
 from ayon_maya.api import plugin
-from ayon_maya.api.lib import set_attribute, undo_chunk, unique_namespace
+from ayon_maya.api.lib import set_attribute, unique_namespace
 from ayon_maya.api.plugin import get_load_color_for_product_base_type
 
 
@@ -93,21 +93,30 @@ class GpuCacheLoader(plugin.MayaLoadPlugin):
     def remove_batch(
         self, containers: list[ContainerItem]
     ) -> list[LoadItemResult]:
+        results = []
         nodes = []
+        namespaces = set()
         for container in containers:
             node = container.scene_identifier
+            if not cmds.objExists(node):
+                results.append(LoadItemResult(
+                    container, error=f"Container '{node}' not found"
+                ))
+                continue
             nodes.extend(cmds.sets(node, query=True) or [])
             nodes.append(node)
+            namespaces.add(container.namespace)
+            results.append(LoadItemResult(container))
 
-        with undo_chunk():
+        if nodes:
             cmds.lockNode(nodes, lock=False)
             cmds.delete(nodes)
-            for namespace in {container.namespace for container in containers}:
-                try:
-                    cmds.namespace(
-                        removeNamespace=namespace,
-                        deleteNamespaceContent=True,
-                    )
-                except RuntimeError:
-                    pass
-        return [LoadItemResult(container) for container in containers]
+        for namespace in namespaces:
+            try:
+                cmds.namespace(
+                    removeNamespace=namespace,
+                    deleteNamespaceContent=True,
+                )
+            except RuntimeError:
+                pass
+        return results

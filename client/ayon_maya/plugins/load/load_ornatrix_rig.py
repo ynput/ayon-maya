@@ -19,9 +19,8 @@ class OxRigLoader(plugin.ReferenceLoadPlugin):
     create_cache_instance_on_load = True
 
     def load_batch(self, items):
-        with self.batch_scope():
-            cmds.loadPlugin("Ornatrix", quiet=True)
-            return super().load_batch(items)
+        cmds.loadPlugin("Ornatrix", quiet=True)
+        return super().load_batch(items)
 
     def process_reference(self, context, namespace, options):
         attach_to_root = options.get("attach_to_root", True)
