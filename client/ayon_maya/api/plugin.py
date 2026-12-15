@@ -1427,26 +1427,36 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
     def remove(self, container: ContainerItem) -> None:
         remove_reference_container(container.scene_identifier, self.log)
 
+    def switch_batch(self, items):
+        results = super().switch_batch(items)
+        # Own containers were updated in place by 'update_batch'
+        for result in results:
+            container, context = result.item
+            if (
+                result.success
+                and container.load_plugin_identifier == self.identifier
+            ):
+                self.post_switch(container.scene_identifier, context)
+        return results
+
     def switch(
         self, container: ContainerItem, context: RepresentationContext
     ) -> list[ContainerItem]:
-        """Switch references in place, so edits on them are kept.
+        """Take over references in place, so edits on them are kept.
 
         Containers without a reference are removed and loaded again.
         """
         node = container.scene_identifier
-        own = container.load_plugin_identifier == self.identifier
-        if not own and lib.get_reference_node(
+        if lib.get_reference_node(
             lib.get_container_members(node), self.log
         ) is None:
             return super().switch(container, context)
 
         self.update(container, context)
         self.post_switch(node, context)
-        if not own:
-            lib.set_attribute(
-                node=node, attribute="loader", value=self.identifier
-            )
+        lib.set_attribute(
+            node=node, attribute="loader", value=self.identifier
+        )
         return [self.load_context.container_from_host_record(
             parse_container(node)
         )]
