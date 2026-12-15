@@ -39,7 +39,8 @@ def _convert_model_extractor_families(overrides):
 
         while "model" in families:
             families.remove("model")
-        families.append("model.extract")
+        if "model.extract" not in families:
+            families.append("model.extract")
 
 
 def _convert_use_cbid_workflow_0_6_15(overrides):
