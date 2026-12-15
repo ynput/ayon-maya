@@ -246,7 +246,9 @@ class LayoutLoader(plugin.MayaLoadPlugin):
         #   a first entry that is compatible with the loader
         for repre_context in repre_contexts:
             if load_plugin.is_representation_compatible(repre_context):
-                return loader_name, LoadItem(repre_context)
+                return loader_name, LoadItem(
+                    repre_context, namespace=element.get("instance_name")
+                )
 
         self.log.error(
             f"Loader '{loader_name}' does not support"
