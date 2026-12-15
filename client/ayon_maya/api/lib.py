@@ -887,11 +887,16 @@ def keytangent_default(in_tangent_type='auto',
 
 
 @contextlib.contextmanager
-def undo_chunk():
-    """Open a undo chunk during context."""
+def undo_chunk(chunk_name=None):
+    """Open a undo chunk during context.
 
+    Args:
+        chunk_name (Optional[str]): Name of the undo step.
+    """
+
+    kwargs = {"chunkName": chunk_name} if chunk_name else {}
     try:
-        cmds.undoInfo(openChunk=True)
+        cmds.undoInfo(openChunk=True, **kwargs)
         yield
     finally:
         cmds.undoInfo(closeChunk=True)

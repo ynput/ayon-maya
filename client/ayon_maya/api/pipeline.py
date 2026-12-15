@@ -187,10 +187,10 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         return ls()
 
     @contextlib.contextmanager
-    def load_operation(self):
+    def load_operation(self, operation):
         # Load operations are one undo step. References clear the undo
         #   queue anyway, see Maya's 'file -reference'.
-        with lib.undo_chunk():
+        with lib.undo_chunk(f"AYON {operation}"):
             yield
 
     @contextlib.contextmanager
