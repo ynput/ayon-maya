@@ -12,28 +12,30 @@ from ayon_maya.api.lib import (
     get_highest_in_hierarchy,
     set_attribute,
 )
-from ayon_maya.api.pipeline import containerise
 from ayon_core.pipeline.load import (
+    ContainerItem,
+    LoadItem,
+    RepresentationContext,
     get_representation_contexts,
-    get_loaders_by_name,
-    load_with_repre_context,
 )
 from maya import cmds
 from maya.api import OpenMaya as om
 
 
-class LayoutLoader(plugin.Loader):
-    """Layout Loader (json)"""
+class LayoutLoader(plugin.MayaLoadPlugin):
+    """Layout Loader (json)
+
+    Elements are loaded with the load plugins of the current load context,
+        one batch per load plugin.
+    """
 
     product_base_types = {"layout"}
-    product_types = product_base_types
     representations = {"*"}
     extensions = {"json"}
 
     label = "Load Layout"
     order = -10
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
     # For JSON elements where we don't know what representation
     # to use, prefer to load the representation in this order.
@@ -45,16 +47,16 @@ class LayoutLoader(plugin.Loader):
 
     def _get_repre_contexts_by_version_id(
         self,
-        data: dict,
-        context: dict
-    ) -> dict[str, list[dict[str, dict]]]:
+        data: list[dict[str, Any]],
+        context: RepresentationContext,
+    ) -> dict[str, list[RepresentationContext]]:
         """Fetch all representation contexts for all version ids in data
         at once per project - as optimal query.
 
         Elements without a project name (older layouts) are looked up in
         the project of the layout itself.
         """
-        current_project_name: str = context["project"]["name"]
+        current_project_name: str = context.project_name
         version_ids_by_project_name: dict[str, set[str]] = (
             collections.defaultdict(set)
         )
@@ -77,7 +79,9 @@ class LayoutLoader(plugin.Loader):
             )
             for repre_context in repre_contexts.values():
                 version_id = repre_context["version"]["id"]
-                output[version_id].append(repre_context)
+                output[version_id].append(
+                    RepresentationContext.from_legacy_dict(repre_context)
+                )
         return dict(output)
 
     def get_container_root(self, container, element):
@@ -127,39 +131,95 @@ class LayoutLoader(plugin.Loader):
             return "ReferenceLoader"
         return None
 
-    def _process_element(
+    def _load_elements(
+        self,
+        elements: list[dict[str, Any]],
+        repre_contexts_by_version_id: dict[str, list[RepresentationContext]],
+    ) -> list[str]:
+        """Load elements from a layout JSON file.
+
+        Each element specifies a version of which the first representation
+            compatible with the element's load plugin is loaded. Elements
+            are loaded in one batch per load plugin.
+
+        Returns:
+            list[str]: Container nodes of the loaded elements.
+
+        """
+        items_by_identifier = collections.defaultdict(list)
+        for element in elements:
+            found = self._get_element_load_item(
+                element, repre_contexts_by_version_id
+            )
+            if found is not None:
+                identifier, item = found
+                items_by_identifier[identifier].append((element, item))
+
+        containers: list[str] = []
+        for identifier, element_items in items_by_identifier.items():
+            result = self.load_context.load_representations(
+                identifier, [item for _, item in element_items]
+            )
+            for (element, _), item_result in zip(
+                element_items, result.items
+            ):
+                if not item_result.success:
+                    self.log.error(
+                        f"Failed to load element {element}:"
+                        f" {item_result.error}"
+                    )
+                    continue
+                element_containers = [
+                    container.scene_identifier
+                    for container in item_result.containers
+                ]
+                # Legacy loaders return their container nodes
+                legacy_result = item_result.legacy_result
+                if isinstance(legacy_result, str):
+                    element_containers.append(legacy_result)
+                elif isinstance(legacy_result, list):
+                    element_containers.extend(legacy_result)
+
+                # Move the container root node
+                for container in element_containers:
+                    self.set_transformation(container, element)
+                containers.extend(element_containers)
+        return containers
+
+    def _get_element_load_item(
         self,
         element: dict[str, Any],
-        repre_contexts_by_version_id: dict[str, list[dict]]
-    ) -> list[str]:
-        """Load one of the elements from a layout JSON file.
+        repre_contexts_by_version_id: dict[str, list[RepresentationContext]],
+    ) -> tuple[str, LoadItem] | None:
+        """Load plugin identifier and representation to load an element.
 
-        Each element will specify a version for which we will load
-        the first representation.
+        Returns:
+            tuple[str, LoadItem] | None: Load plugin identifier and item, or
+                None when the element can't be loaded.
+
         """
         version_id = element.get("version")
         if not version_id:
             self.log.warning(
                 f"No version id found in element: {element}")
-            return []
+            return None
 
-        repre_contexts: list[dict] = repre_contexts_by_version_id.get(
-            version_id, []
-        )
+        repre_contexts = repre_contexts_by_version_id.get(version_id, [])
         if not repre_contexts:
             self.log.error(
                 "No representations found for version id:"
                 f" {version_id}")
-            return []
+            return None
 
-        def _sort_by_preferred_order(_repre_context: dict) -> int:
-            _repre_name: str = _repre_context["representation"]["name"]
+        def _sort_by_preferred_order(
+            _repre_context: RepresentationContext
+        ) -> int:
             return self.repre_order_by_name.get(
-                _repre_name,
+                _repre_context.representation_name,
                 len(self.repre_order_by_name) + 1
             )
 
-        repre_contexts.sort(key=_sort_by_preferred_order)
+        repre_contexts = sorted(repre_contexts, key=_sort_by_preferred_order)
 
         # Get preferred loader
         loader_name: Optional[str] = element.get("loader")
@@ -172,58 +232,28 @@ class LayoutLoader(plugin.Loader):
                     product_base_type = element.get("family")
             loader_name = self._get_loader_name(product_base_type)
 
-        # Find loader plugin
-        # TODO: Cache the loaders by name once
-        loader = get_loaders_by_name().get(loader_name, None)
-        if not loader:
+        load_plugin = self.load_context.get_plugin(loader_name or "")
+        if load_plugin is None:
             self.log.error(
                 f"No valid loader '{loader_name}' found for: {element}"
             )
-            return []
+            return None
 
         # Find a matching representation for the loader among
         # the ordered representations of the version
         # TODO: We should actually figure out from the published data what
         #   representation is actually preferred instead of guessing
         #   a first entry that is compatible with the loader
-        supported_repre_context: Optional[dict[str, dict[str, Any]]] = None
         for repre_context in repre_contexts:
-            if loader.is_compatible_loader(repre_context):
-                supported_repre_context = repre_context
-                break
+            if load_plugin.is_representation_compatible(repre_context):
+                return loader_name, LoadItem(repre_context)
 
-        if not supported_repre_context:
-            self.log.error(
-                f"Loader '{loader_name}' does not support"
-                f" representation contexts: {repre_contexts}"
-            )
-            return []
-
-        # Load the representation
-        # TODO: Currently load API does not enforce a return data structure
-        #  from the `Loader.load` call. In Maya ReferenceLoader may return
-        #  a list of container nodes (objectSet names) but others may return a
-        #  single container node.
-        instance_name: str = element['instance_name']
-        result = load_with_repre_context(
-            loader,
-            repre_context=supported_repre_context,
-            namespace=instance_name
+        self.log.error(
+            f"Loader '{loader_name}' does not support"
+            f" representations: "
+            f"{[c.representation_name for c in repre_contexts]}"
         )
-        if isinstance(result, str):
-            containers: list[str] = [result]
-        elif isinstance(result, list):
-            containers: list[str] = result
-        else:
-            self.log.warning(
-                f"Loader {loader} returned invalid container data: {result}"
-            )
-            return []
-
-        # Move the container root node
-        for container in containers:
-            self.set_transformation(container, element)
-        return containers
+        return None
 
     def set_transformation(self, container: str, element: dict[str, Any]):
         """Transform objects in the loaded container.
@@ -331,57 +361,47 @@ class LayoutLoader(plugin.Loader):
             scale=[convert_scale[0], convert_scale[2], convert_scale[1]]
         )
 
-    def load(self, context, name, namespace, options):
+    def _read_layout(
+        self, context: RepresentationContext
+    ) -> list[dict[str, Any]]:
         path = self.filepath_from_context(context)
         self.log.info(f">>> loading json [ {path} ]")
         with open(path, "r") as fp:
-            data = json.load(fp)
+            return json.load(fp)
+
+    def load(self, item: LoadItem) -> list[ContainerItem]:
+        context = item.context
+        data = self._read_layout(context)
 
         # get the list of representations by using version id
         repre_contexts_by_version_id = self._get_repre_contexts_by_version_id(
             data, context
         )
-        containers: list[str] = []
-        for element in data:
-            loaded_containers = self._process_element(
-                element,
-                repre_contexts_by_version_id
-            )
-            containers.extend(loaded_containers)
+        containers = self._load_elements(data, repre_contexts_by_version_id)
 
-        folder_name = context["folder"]["name"]
-        namespace = namespace or unique_namespace(
+        folder_name = context.folder_entity["name"]
+        namespace = unique_namespace(
             folder_name + "_",
             prefix="_" if folder_name[0].isdigit() else "",
             suffix="_",
         )
+        return [self.containerise(
+            context, context.product_name, namespace, containers
+        )]
 
-        return containerise(
-            name=name,
-            namespace=namespace,
-            nodes=containers,
-            context=context,
-            loader=self.__class__.__name__)
+    def update(
+        self, container: ContainerItem, context: RepresentationContext
+    ) -> None:
+        data = self._read_layout(context)
 
-    def update(self, container, context):
-        repre_entity = context["representation"]
-        path = self.filepath_from_context(context)
-        self.log.info(f">>> loading json [ {path} ]")
-        with open(path, "r") as fp:
-            data = json.load(fp)
-
-        # get the list of representations by using version id
-        repre_contexts_by_version_id = self._get_repre_contexts_by_version_id(
-            data, context
-        )
-
-        container_node: str = container["objectName"]
+        container_node: str = container.scene_identifier
 
         # On load, we collected the loaded containers into
         # the layout container, to update existing containers we match
         # them by those container node names.
-        member_containers = get_container_members(container)
+        member_containers = get_container_members(container_node)
 
+        new_elements = []
         for element in data:
             # Find a matching container node among the members
             # TODO: Make this lookup more reliable than just
@@ -391,37 +411,56 @@ class LayoutLoader(plugin.Loader):
                 node for node in member_containers
                 if instance_name in node
             ]
-            if update_containers:
-                # Update existing elements
-                for update_container in update_containers:
-                    self.set_transformation(update_container,
-                                            element)
-            else:
-                # Load new elements and add them to container
-                loaded_containers = self._process_element(
-                    element, repre_contexts_by_version_id
-                )
+            # Update existing elements
+            for update_container in update_containers:
+                self.set_transformation(update_container, element)
+            if not update_containers:
+                new_elements.append(element)
+
+        if new_elements:
+            # Load new elements and add them to container
+            repre_contexts_by_version_id = (
+                self._get_repre_contexts_by_version_id(new_elements, context)
+            )
+            loaded_containers = self._load_elements(
+                new_elements, repre_contexts_by_version_id
+            )
+            if loaded_containers:
                 cmds.sets(loaded_containers, add=container_node)
 
         # Update metadata
         for key, value in [
-            ("representation", repre_entity["id"]),
-            ("project_name", context["project"]["name"]),
+            ("representation", context.representation_id),
+            ("project_name", context.project_name),
         ]:
             set_attribute(key, value, container_node)
 
-    def switch(self, container, context):
-        self.update(container, context)
+    def remove(self, container: ContainerItem) -> None:
+        container_node: str = container.scene_identifier
+        members = set(cmds.sets(container_node, query=True) or [])
 
-    def remove(self, container):
-        container_node: str = container['objectName']
-        members = cmds.sets(container_node, query=True)
-        cmds.lockNode(members, lock=False)
-        cmds.delete([container_node] + members)
+        # Remove the loaded elements through their own load plugins
+        elements = [
+            element
+            for element in self.load_context.get_containers().values()
+            if element.scene_identifier in members
+        ]
+        result = self.load_context.remove_containers(elements)
+        for item_result in result.errors:
+            self.log.warning(
+                f"Failed to remove {item_result.item.scene_identifier}:"
+                f" {item_result.error}"
+            )
+
+        # Maya deletes sets that became empty, e.g. the container itself
+        nodes = cmds.ls([container_node, *members])
+        if nodes:
+            cmds.lockNode(nodes, lock=False)
+            cmds.delete(nodes)
         # Clean up the namespace
         try:
             cmds.namespace(
-                removeNamespace=container['namespace'],
+                removeNamespace=container.namespace,
                 deleteNamespaceContent=True)
         except RuntimeError:
             pass
