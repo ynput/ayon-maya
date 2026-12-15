@@ -3,8 +3,8 @@
 import json
 from collections import defaultdict
 
-import ayon_maya.api.plugin
 from ayon_api import get_representation_by_name
+from ayon_maya.api import plugin
 from ayon_core.tools.utils import ScrollMessageBox
 from ayon_maya.api import lib
 from ayon_maya.api.lib import (
@@ -15,36 +15,29 @@ from ayon_maya.api.lib import (
 from qtpy import QtWidgets
 
 
-class LookLoader(ayon_maya.api.plugin.ReferenceLoader):
+class LookLoader(plugin.ReferenceLoadPlugin):
     """Specific loader for lookdev"""
 
     product_base_types = {"look"}
-    product_types = product_base_types
     representations = {"*"}
     extensions = {"ma"}
 
     label = "Reference look"
     order = -10
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
-    def process_reference(self, context, name, namespace, options):
+    def process_reference(self, context, namespace, options):
         from maya import cmds
 
         with lib.maintained_selection():
             file_url = self.prepare_root_value(
                 file_url=self.filepath_from_context(context),
-                project_name=context["project"]["name"]
+                project_name=context.project_name
             )
-            nodes = cmds.file(file_url,
-                              namespace=namespace,
-                              reference=True,
-                              returnNewNodes=True)
-
-        self[:] = nodes
-
-    def switch(self, container, context):
-        self.update(container, context)
+            return cmds.file(file_url,
+                             namespace=namespace,
+                             reference=True,
+                             returnNewNodes=True)
 
     def update(self, container, context):
         """
@@ -65,22 +58,23 @@ class LookLoader(ayon_maya.api.plugin.ReferenceLoader):
         from maya import cmds
 
         # Get reference node from container members
-        members = lib.get_container_members(container)
+        node = container.scene_identifier
+        members = lib.get_container_members(node)
         reference_node = get_reference_node(members, log=self.log)
 
         shader_nodes = cmds.ls(members, type='shadingEngine')
         orig_nodes = set(self._get_nodes_with_shader(shader_nodes))
 
         # Trigger the regular reference update on the ReferenceLoader
-        super(LookLoader, self).update(container, context)
+        super().update(container, context)
 
         # get new applied shaders and nodes from new version
-        members = lib.get_container_members(container)
+        members = lib.get_container_members(node)
         shader_nodes = cmds.ls(members, type='shadingEngine')
         nodes = set(self._get_nodes_with_shader(shader_nodes))
 
-        version_id = context["version"]["id"]
-        project_name = context["project"]["name"]
+        version_id = context.version_entity["id"]
+        project_name = context.project_name
         json_representation = get_representation_by_name(
             project_name, "json", version_id
         )

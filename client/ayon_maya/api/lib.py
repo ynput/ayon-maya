@@ -26,7 +26,6 @@ from ayon_core.settings import get_project_settings
 from ayon_core.pipeline import (
     get_current_project_name,
     get_current_folder_path,
-    discover_loader_plugins,
     registered_host,
     AVALON_CONTAINER_ID,
     AVALON_INSTANCE_ID,
@@ -35,10 +34,8 @@ from ayon_core.pipeline import (
     Anatomy,
 )
 from ayon_core.pipeline.load import (
-    get_representation_context,
+    LoadContext,
     get_representation_path_with_anatomy,
-    loaders_from_repre_context,
-    load_with_repre_context,
 )
 from ayon_core.lib import NumberDef
 from ayon_core.pipeline.context_tools import get_current_task_entity
@@ -2156,31 +2153,9 @@ def assign_look_by_version(nodes, version_id, project_name=None):
     json_representation = next(
         repre for repre in representations if repre["name"] == "json")
 
-    # See if representation is already loaded, if so reuse it.
-    host = registered_host()
-    representation_id = look_representation["id"]
-    for container in host.ls():
-        if (container['loader'] == "LookLoader" and
-                container['representation'] == representation_id):
-            log.info("Reusing loaded look ..")
-            container_node = container['objectName']
-            break
-    else:
-        log.info("Using look for the first time ..")
-
-        # Load file
-        repre_context = get_representation_context(
-            project_name, look_representation
-        )
-        _loaders = discover_loader_plugins()
-        loaders = loaders_from_repre_context(_loaders, repre_context)
-        Loader = next((i for i in loaders if i.__name__ == "LookLoader"), None)
-        if Loader is None:
-            raise RuntimeError("Could not find LookLoader, this is a bug")
-
-        # Reference the look file
-        with maintained_selection():
-            container_node = load_with_repre_context(Loader, repre_context)
+    container_node = get_or_load_look_container(
+        project_name, look_representation
+    )
 
     # Get container members
     shader_nodes = get_container_members(container_node)
@@ -2194,6 +2169,51 @@ def assign_look_by_version(nodes, version_id, project_name=None):
 
     # Assign relationships
     apply_shaders(relationships, shader_nodes, nodes)
+
+
+def get_or_load_look_container(
+    project_name: str,
+    look_representation: dict,
+    load_context: Optional[LoadContext] = None,
+) -> str:
+    """Container of a look representation, it is loaded when needed.
+
+    A look that was loaded before by 'LookLoader' is reused.
+
+    Args:
+        project_name (str): Project of the representation.
+        look_representation (dict): Representation of the look file.
+        load_context (Optional[LoadContext]): Context to load the look
+            with, a new one is created when the look must be loaded.
+
+    Returns:
+        str: Container objectSet of the look.
+
+    """
+    host = registered_host()
+    representation_id = look_representation["id"]
+    for container in host.get_containers():
+        if (
+            container["loader"] == "LookLoader"
+            and container["representation"] == representation_id
+        ):
+            log.info("Reusing loaded look ..")
+            return container["objectName"]
+
+    log.info("Using look for the first time ..")
+    if load_context is None:
+        load_context = LoadContext(host)
+    contexts = load_context.get_representation_contexts(
+        [representation_id], project_name
+    )
+    with maintained_selection():
+        result = load_context.load_representations(
+            "LookLoader", contexts.values()
+        )
+    if not result.containers:
+        error = result.errors[0].error if result.errors else "Nothing loaded"
+        raise RuntimeError(f"Failed to load look: {error}")
+    return result.containers[0].scene_identifier
 
 
 def assign_look(nodes, product_name="lookMain"):
@@ -4530,7 +4550,8 @@ def get_creator_identifier(node: str) -> str | None:
 def update_animation_instance(
     container: dict,
     context: dict,
-    namespace: str
+    namespace: str,
+    create_context: Optional[CreateContext] = None,
 ) -> None:
     """Update the name of animation instance
 
@@ -4538,6 +4559,8 @@ def update_animation_instance(
         container (dict): container
         context (dict): context
         namespace (str): namespace
+        create_context (Optional[CreateContext]): Context to get the
+            animation creator from, a new one is created when not passed.
     """
     members = get_container_members(container)
     object_sets = set()
@@ -4546,7 +4569,10 @@ def update_animation_instance(
             cmds.listSets(object=member, extendToShape=False) or []
         )
     object_sets = cmds.ls(object_sets, type="objectSet")
-    create_context = CreateContext(registered_host(), discover_publish_plugins=False)
+    if create_context is None:
+        create_context = CreateContext(
+            registered_host(), discover_publish_plugins=False
+        )
     animation_creator_identifier = "io.openpype.creators.maya.animation"
     animation_creator = create_context.creators.get(animation_creator_identifier)
     variant = get_rig_animation_instance_variant(context, namespace)
@@ -4610,7 +4636,7 @@ def get_rig_animation_instance_variant(context, namespace, options=None)-> str:
 
 
 def create_rig_animation_instance(
-    nodes, context, namespace, options=None, log=None
+    nodes, context, namespace, options=None, log=None, create_context=None
 ):
     """Create an animation publish instance for loaded rigs.
 
@@ -4623,6 +4649,9 @@ def create_rig_animation_instance(
         namespace (str): Namespace of the rig container
         options (dict, optional): Additional loader data
         log (logging.Logger, optional): Logger to log to if provided
+        create_context (CreateContext, optional): Context to create the
+            instance with, a new one is created when not passed. Pass one
+            when creating many instances, creating it is slow.
 
     Returns:
         None
@@ -4665,8 +4694,8 @@ def create_rig_animation_instance(
     # Fill creator identifier
     creator_identifier = "io.openpype.creators.maya.animation"
 
-    host = registered_host()
-    create_context = CreateContext(host)
+    if create_context is None:
+        create_context = CreateContext(registered_host())
     # Create the animation instance
     rig_sets = [output, controls, anim_skeleton, skeleton_mesh]
     # Remove sets that this particular rig does not have
@@ -4684,7 +4713,8 @@ def create_rig_animation_instance(
 
 
 def create_camera_instance(
-        nodes, context, namespace, options=None, log=None
+        nodes, context, namespace, options=None, log=None,
+        create_context=None
 ):
     """Create a camera instance from the loaded camera nodes.
 
@@ -4694,6 +4724,8 @@ def create_camera_instance(
         namespace (str): The namespace for the new camera instance.
         options (dict, optional): Additional options for the camera instance.
         log (logging.Logger, optional): Logger to log to if provided.
+        create_context (CreateContext, optional): Context to create the
+            instance with, a new one is created when not passed.
     """
     if options is None:
         options = {}
@@ -4748,8 +4780,8 @@ def create_camera_instance(
     # Fill creator identifier
     creator_identifier = "io.openpype.creators.maya.camera"
 
-    host = registered_host()
-    create_context = CreateContext(host)
+    if create_context is None:
+        create_context = CreateContext(registered_host())
     with maintained_selection():
         cmds.select(camera_nodes, noExpand=True)
         create_context.create(
