@@ -72,7 +72,7 @@ class ExtractOxCache(plugin.MayaExtractorPlugin,
             filepath (str): output filepath
         """
         attrs = instance.data["creator_attributes"]
-        frame_range = get_frame_range(instance.data["taskEntity"])
+        frame_range = get_frame_range(task_entity=instance.data["taskEntity"])
         frame_start = attrs.get("frameStart", frame_range["frameStart"])
         frame_end = attrs.get("frameEnd", frame_range["frameEnd"])
 

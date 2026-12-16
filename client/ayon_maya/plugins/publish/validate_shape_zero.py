@@ -55,13 +55,12 @@ class ValidateShapeZero(plugin.MayaInstancePlugin,
             return
 
         with lib.maintained_selection():
-            with lib.tool("selectSuperContext"):
-                for shape in invalid_shapes:
-                    cmds.polyCollapseTweaks(shape)
-                    # cmds.polyCollapseTweaks keeps selecting the geometry
-                    # after each command. When running on many meshes
-                    # after one another this tends to get really heavy
-                    cmds.select(clear=True)
+            for shape in invalid_shapes:
+                cmds.polyCollapseTweaks(shape)
+                # cmds.polyCollapseTweaks keeps selecting the geometry
+                # after each command. When running on many meshes
+                # after one another this tends to get really heavy
+                cmds.select(clear=True)
 
     def process(self, instance):
         """Process all the nodes in the instance "objectSet"""
