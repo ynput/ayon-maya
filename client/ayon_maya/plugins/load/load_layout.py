@@ -369,7 +369,7 @@ class LayoutLoader(plugin.MayaLoadPlugin):
         with open(path, "r") as fp:
             return json.load(fp)
 
-    def load(self, item: LoadItem) -> list[ContainerItem]:
+    def load_representation(self, item: LoadItem) -> list[ContainerItem]:
         context = item.context
         data = self._read_layout(context)
 
@@ -389,7 +389,7 @@ class LayoutLoader(plugin.MayaLoadPlugin):
             context, context.product_name, namespace, containers
         )]
 
-    def update(
+    def update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         data = self._read_layout(context)
@@ -435,7 +435,7 @@ class LayoutLoader(plugin.MayaLoadPlugin):
         ]:
             set_attribute(key, value, container_node)
 
-    def remove(self, container: ContainerItem) -> None:
+    def remove_container(self, container: ContainerItem) -> None:
         container_node: str = container.scene_identifier
         members = set(cmds.sets(container_node, query=True) or [])
 

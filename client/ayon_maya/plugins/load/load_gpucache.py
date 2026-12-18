@@ -29,11 +29,11 @@ class GpuCacheLoader(plugin.MayaLoadPlugin):
             "model", project_settings
         )
 
-    def load_batch(self, items: list[LoadItem]) -> list[LoadItemResult]:
+    def load(self, items: list[LoadItem]) -> list[LoadItemResult]:
         cmds.loadPlugin("gpuCache", quiet=True)
-        return super().load_batch(items)
+        return super().load(items)
 
-    def load(self, item: LoadItem) -> list[ContainerItem]:
+    def load_representation(self, item: LoadItem) -> list[ContainerItem]:
         context = item.context
         name = context.product_name
         folder_name = context.folder_entity["name"]
@@ -75,7 +75,7 @@ class GpuCacheLoader(plugin.MayaLoadPlugin):
             context, name, namespace, [root, transform, cache]
         )]
 
-    def update(
+    def update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         node = container.scene_identifier
@@ -90,7 +90,7 @@ class GpuCacheLoader(plugin.MayaLoadPlugin):
         set_attribute("representation", context.representation_id, node)
         set_attribute("project_name", context.project_name, node)
 
-    def remove_batch(
+    def remove(
         self, containers: list[ContainerItem]
     ) -> list[LoadItemResult]:
         results = []

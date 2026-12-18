@@ -1378,7 +1378,7 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             "mb": ["ma"]
         }.get(representation_name, [])
 
-    def load(self, item: LoadItem) -> list[ContainerItem]:
+    def load_representation(self, item: LoadItem) -> list[ContainerItem]:
         context = item.context
         options = dict(item.options)
         path = self.filepath_from_context(context)
@@ -1448,7 +1448,7 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             context.folder_entity, context.product_entity
         )
 
-    def update(
+    def update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         path = self.filepath_from_context(context)
@@ -1461,7 +1461,7 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             self.log,
         )
 
-    def remove(self, container: ContainerItem) -> None:
+    def remove_container(self, container: ContainerItem) -> None:
         remove_reference_container(container.scene_identifier, self.log)
 
     def prepare_root_value(self, file_url: str, project_name: str) -> str:

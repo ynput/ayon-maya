@@ -34,7 +34,7 @@ class XgenLoader(plugin.ReferenceLoadPlugin):
         xgd_file = xgen_file.replace(".xgen", ".xgd")
         return xgen_file, xgd_file
 
-    def load_batch(self, items):
+    def load(self, items):
         # Validate workfile has a path.
         if current_file() is None:
             QtWidgets.QMessageBox.warning(
@@ -47,7 +47,7 @@ class XgenLoader(plugin.ReferenceLoadPlugin):
                 LoadItemResult(item, error="Workfile is not saved")
                 for item in items
             ]
-        return super().load_batch(items)
+        return super().load(items)
 
     def process_reference(self, context, namespace, options):
         maya_filepath = self.prepare_root_value(
@@ -112,7 +112,7 @@ class XgenLoader(plugin.ReferenceLoadPlugin):
         )
         cmds.setAttr("{}.xgExportAsDelta".format(xgen_palette), True)
 
-    def update(self, container, context):
+    def update_container(self, container, context):
         """Workflow for updating Xgen.
 
         - Export changes to delta file.
@@ -171,7 +171,7 @@ class XgenLoader(plugin.ReferenceLoadPlugin):
             "{}.xgExportAsDelta".format(xgen_palette): False
         }
         with attribute_values(attribute_data):
-            super().update(container, context)
+            super().update_container(container, context)
 
             xgenm.applyDelta(xgen_palette.replace("|", ""), xgd_file)
 

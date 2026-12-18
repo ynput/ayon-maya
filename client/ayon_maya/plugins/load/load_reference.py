@@ -148,9 +148,9 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
     order = -10
     icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
-    def load_batch(self, items):
+    def load(self, items):
         cmds.loadPlugin("AbcImport.mll", quiet=True)
-        return super().load_batch(items)
+        return super().load(items)
 
     def process_reference(
         self,
@@ -255,7 +255,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
 
             return new_nodes
 
-    def update_batch(self, items):
+    def update(self, items):
         # Containers updated to another product get a new namespace
         reference_settings = self.load_settings["reference_loader"]
         renamed_ids = set()
@@ -274,14 +274,14 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
         self.load_context.operation_shared_data[
             "maya_reference_renamed_ids"
         ] = renamed_ids
-        return super().update_batch(items)
+        return super().update(items)
 
-    def update(
+    def update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         node = container.scene_identifier
         with preserve_modelpanel_cameras(node, log=self.log):
-            super().update(container, context)
+            super().update_container(container, context)
 
         # We also want to lock camera transforms on any new cameras in the
         # reference or for a camera which might have changed names.
@@ -296,7 +296,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
                 node, context, self.load_settings["reference_loader"]
             )
 
-    def remove_batch(self, containers):
+    def remove(self, containers):
         # Rigs need their animation instances removed too
         self.load_context.operation_shared_data[
             "maya_reference_product_base_types"
@@ -306,9 +306,9 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
                 containers
             ).items()
         }
-        return super().remove_batch(containers)
+        return super().remove(containers)
 
-    def remove(self, container: ContainerItem) -> None:
+    def remove_container(self, container: ContainerItem) -> None:
         product_base_types = self.load_context.operation_shared_data[
             "maya_reference_product_base_types"
         ]
@@ -317,7 +317,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
             self._remove_rig(container)
             return
 
-        super().remove(container)
+        super().remove_container(container)
 
     def _remove_rig(self, container: ContainerItem):
         """Remove linked animation instance no matter if it
@@ -333,7 +333,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
                 cmds.listSets(object=member, extendToShape=False) or []
             )
 
-        super().remove(container)
+        super().remove_container(container)
         # After the deletion, we check which object sets are still existing
         # because maya may auto-delete empty object sets if they are not locked
         # This way we can clean up remaining animation instances that were
@@ -532,9 +532,9 @@ class MayaUSDReferenceLoader(ReferenceLoader):
 
     file_type = "USD Import"
 
-    def load_batch(self, items):
+    def load(self, items):
         cmds.loadPlugin("mayaUsdPlugin", quiet=True)
-        return super().load_batch(items)
+        return super().load(items)
 
     def process_reference(self, context, namespace, options):
         def bool_option(key, default):
@@ -571,8 +571,8 @@ class MayaUSDReferenceLoader(ReferenceLoader):
         with preserve_time_units():
             return super().process_reference(context, namespace, options)
 
-    def update(self, container, context):
+    def update_container(self, container, context):
         # Maya USD import reference has the tendency to change the time slider
         # range and current frame, so we force revert it after
         with preserve_time_units():
-            super().update(container, context)
+            super().update_container(container, context)
