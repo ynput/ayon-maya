@@ -39,7 +39,7 @@ class LookLoader(plugin.ReferenceLoadPlugin):
                              reference=True,
                              returnNewNodes=True)
 
-    def update_container(self, container, context):
+    def _update_container(self, container, context):
         """
             Called by Scene Inventory when look should be updated to current
             version.
@@ -66,7 +66,7 @@ class LookLoader(plugin.ReferenceLoadPlugin):
         orig_nodes = set(self._get_nodes_with_shader(shader_nodes))
 
         # Trigger the regular reference update on the ReferenceLoader
-        super().update_container(container, context)
+        super()._update_container(container, context)
 
         # get new applied shaders and nodes from new version
         members = lib.get_container_members(node)

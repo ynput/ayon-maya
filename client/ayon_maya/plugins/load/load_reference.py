@@ -276,12 +276,12 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
         ] = renamed_ids
         return super().update(items)
 
-    def update_container(
+    def _update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         node = container.scene_identifier
         with preserve_modelpanel_cameras(node, log=self.log):
-            super().update_container(container, context)
+            super()._update_container(container, context)
 
         # We also want to lock camera transforms on any new cameras in the
         # reference or for a camera which might have changed names.
@@ -308,7 +308,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
         }
         return super().remove(containers)
 
-    def remove_container(self, container: ContainerItem) -> None:
+    def _remove_container(self, container: ContainerItem) -> None:
         product_base_types = self.load_context.operation_shared_data[
             "maya_reference_product_base_types"
         ]
@@ -317,7 +317,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
             self._remove_rig(container)
             return
 
-        super().remove_container(container)
+        super()._remove_container(container)
 
     def _remove_rig(self, container: ContainerItem):
         """Remove linked animation instance no matter if it
@@ -333,7 +333,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
                 cmds.listSets(object=member, extendToShape=False) or []
             )
 
-        super().remove_container(container)
+        super()._remove_container(container)
         # After the deletion, we check which object sets are still existing
         # because maya may auto-delete empty object sets if they are not locked
         # This way we can clean up remaining animation instances that were
@@ -571,8 +571,8 @@ class MayaUSDReferenceLoader(ReferenceLoader):
         with preserve_time_units():
             return super().process_reference(context, namespace, options)
 
-    def update_container(self, container, context):
+    def _update_container(self, container, context):
         # Maya USD import reference has the tendency to change the time slider
         # range and current frame, so we force revert it after
         with preserve_time_units():
-            super().update_container(container, context)
+            super()._update_container(container, context)

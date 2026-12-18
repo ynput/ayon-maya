@@ -112,7 +112,7 @@ class XgenLoader(plugin.ReferenceLoadPlugin):
         )
         cmds.setAttr("{}.xgExportAsDelta".format(xgen_palette), True)
 
-    def update_container(self, container, context):
+    def _update_container(self, container, context):
         """Workflow for updating Xgen.
 
         - Export changes to delta file.
@@ -171,7 +171,7 @@ class XgenLoader(plugin.ReferenceLoadPlugin):
             "{}.xgExportAsDelta".format(xgen_palette): False
         }
         with attribute_values(attribute_data):
-            super().update_container(container, context)
+            super()._update_container(container, context)
 
             xgenm.applyDelta(xgen_palette.replace("|", ""), xgd_file)
 

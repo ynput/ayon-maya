@@ -33,7 +33,7 @@ class GpuCacheLoader(plugin.MayaLoadPlugin):
         cmds.loadPlugin("gpuCache", quiet=True)
         return super().load(items)
 
-    def load_representation(self, item: LoadItem) -> list[ContainerItem]:
+    def _load_representation(self, item: LoadItem) -> list[ContainerItem]:
         context = item.context
         name = context.product_name
         folder_name = context.folder_entity["name"]
@@ -75,7 +75,7 @@ class GpuCacheLoader(plugin.MayaLoadPlugin):
             context, name, namespace, [root, transform, cache]
         )]
 
-    def update_container(
+    def _update_container(
         self, container: ContainerItem, context: RepresentationContext
     ) -> None:
         node = container.scene_identifier
