@@ -1362,8 +1362,7 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
     """Base class for Maya load plugins that reference a file.
 
     Subclasses implement 'process_reference'. The base containerises the
-        reference, updates it to other files, switches it in place and
-        removes it.
+        reference, updates it to other files and removes it.
     """
     skip_discovery = True
     options = ReferenceLoader.options
@@ -1465,48 +1464,6 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
     def remove(self, container: ContainerItem) -> None:
         remove_reference_container(container.scene_identifier, self.log)
 
-    def switch_batch(self, items):
-        results = super().switch_batch(items)
-        # Own containers were updated in place by 'update_batch'
-        for result in results:
-            container, context = result.item
-            if (
-                result.success
-                and container.load_plugin_identifier == self.identifier
-            ):
-                self.post_switch(container.scene_identifier, context)
-        return results
-
-    def switch(
-        self, container: ContainerItem, context: RepresentationContext
-    ) -> list[ContainerItem]:
-        """Take over references in place, so edits on them are kept.
-
-        Containers without a reference are removed and loaded again.
-        """
-        node = container.scene_identifier
-        if lib.get_reference_node(
-            lib.get_container_members(node), self.log
-        ) is None:
-            return super().switch(container, context)
-
-        self.update(container, context)
-        self.post_switch(node, context)
-        lib.set_attribute(
-            node=node, attribute="loader", value=self.identifier
-        )
-        return [self.container_from_record(parse_container(node))]
-
-    def post_switch(self, node: str, context: RepresentationContext) -> None:
-        """Called after a reference was switched in place.
-
-        Args:
-            node (str): Container objectSet.
-            context (RepresentationContext): Representation switched to.
-
-        """
-        pass
-
     def prepare_root_value(self, file_url: str, project_name: str) -> str:
         """Replace root value with env var placeholder.
 
@@ -1542,10 +1499,10 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             return file_url
         return anatomy.replace_root_with_env_key(file_url, "${{{}}}")
 
-    def get_product_base_types(
+    def get_current_contexts(
         self, containers: list[ContainerItem]
-    ) -> dict[str, str | None]:
-        """Product base type per container id.
+    ) -> dict[str, RepresentationContext | None]:
+        """Context of the current representation per container id.
 
         Queries the entities of all containers at once, a few requests per
             project.
@@ -1555,17 +1512,16 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
             repre_ids_by_project[container.project_name].add(
                 container.representation_id
             )
-        product_base_types = {}
+        contexts = {}
         for project_name, repre_ids in repre_ids_by_project.items():
-            contexts = self.load_context.get_representation_contexts(
-                repre_ids, project_name
-            )
-            for repre_id, context in contexts.items():
-                product_base_types[(project_name, repre_id)] = (
-                    context.product_base_type
-                )
+            for repre_id, context in (
+                self.load_context.get_representation_contexts(
+                    repre_ids, project_name
+                ).items()
+            ):
+                contexts[(project_name, repre_id)] = context
         return {
-            container.id: product_base_types.get(
+            container.id: contexts.get(
                 (container.project_name, container.representation_id)
             )
             for container in containers

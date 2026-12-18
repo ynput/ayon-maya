@@ -255,10 +255,26 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
 
             return new_nodes
 
-    def post_switch(self, node: str, context: RepresentationContext) -> None:
+    def update_batch(self, items):
+        # Containers updated to another product get a new namespace
         reference_settings = self.load_settings["reference_loader"]
+        renamed_ids = set()
         if reference_settings.get("update_namespace_on_switch", False):
-            self._update_namespace(node, context, reference_settings)
+            current_contexts = self.get_current_contexts(
+                [container for container, _ in items]
+            )
+            for container, context in items:
+                current_context = current_contexts[container.id]
+                if (
+                    current_context is not None
+                    and current_context.product_entity["id"]
+                    != context.product_entity["id"]
+                ):
+                    renamed_ids.add(container.id)
+        self.load_context.operation_shared_data[
+            "maya_reference_renamed_ids"
+        ] = renamed_ids
+        return super().update_batch(items)
 
     def update(
         self, container: ContainerItem, context: RepresentationContext
@@ -272,11 +288,24 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
         members = get_container_members(node)
         self._lock_camera_transforms(members)
 
+        renamed_ids = self.load_context.operation_shared_data[
+            "maya_reference_renamed_ids"
+        ]
+        if container.id in renamed_ids:
+            self._update_namespace(
+                node, context, self.load_settings["reference_loader"]
+            )
+
     def remove_batch(self, containers):
         # Rigs need their animation instances removed too
         self.load_context.operation_shared_data[
             "maya_reference_product_base_types"
-        ] = self.get_product_base_types(containers)
+        ] = {
+            container_id: context.product_base_type if context else None
+            for container_id, context in self.get_current_contexts(
+                containers
+            ).items()
+        }
         return super().remove_batch(containers)
 
     def remove(self, container: ContainerItem) -> None:
@@ -406,7 +435,7 @@ class ReferenceLoader(plugin.ReferenceLoadPlugin):
 
         Args:
             container_node (str): The container objectSet.
-            context (RepresentationContext): Representation switched to.
+            context (RepresentationContext): Representation updated to.
             reference_loader_settings (dict): The reference loader settings dictionary.
         """
         # Update namespace on reference node
