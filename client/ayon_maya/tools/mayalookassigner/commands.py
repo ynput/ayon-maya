@@ -6,10 +6,10 @@ import ayon_api
 import maya.cmds as cmds
 
 from ayon_core.pipeline import (
-    remove_container,
     registered_host,
     get_current_project_name,
 )
+from ayon_core.pipeline.load import LoadContext
 from ayon_maya.api import lib
 
 from .vray_proxies import get_alembic_ids_cache
@@ -203,22 +203,30 @@ def remove_unused_looks():
 
     """
 
-    host = registered_host()
+    load_context = LoadContext(registered_host())
 
     unused = []
-    for container in host.ls():
-        if container['loader'] == "LookLoader":
-            members = lib.get_container_members(container['objectName'])
-            look_sets = cmds.ls(members, type="objectSet")
-            for look_set in look_sets:
-                # If the set is used than we consider this look *in use*
-                if cmds.sets(look_set, query=True):
-                    break
-            else:
-                unused.append(container)
+    for container in load_context.get_containers().values():
+        if container.load_plugin_identifier != "LookLoader":
+            continue
+        members = lib.get_container_members(container.scene_identifier)
+        look_sets = cmds.ls(members, type="objectSet")
+        for look_set in look_sets:
+            # If the set is used than we consider this look *in use*
+            if cmds.sets(look_set, query=True):
+                break
+        else:
+            log.info(
+                "Removing unused look container: %s",
+                container.scene_identifier
+            )
+            unused.append(container)
 
-    for container in unused:
-        log.info("Removing unused look container: %s", container['objectName'])
-        remove_container(container)
+    result = load_context.remove_containers(unused)
+    for item_result in result.errors:
+        log.warning(
+            "Failed to remove %s: %s",
+            item_result.item.scene_identifier, item_result.error
+        )
 
     log.info("Finished removing unused looks. (see log for details)")
