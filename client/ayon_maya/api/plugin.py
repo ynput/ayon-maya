@@ -1,6 +1,7 @@
 """Plugin for Ayon Maya API."""
 from __future__ import annotations
 import collections
+import contextlib
 import json
 import logging
 import os
@@ -1270,7 +1271,7 @@ class MayaLoadPlugin(LoadPlugin):
     A container is an AYON objectSet, identified by its name. The scene's
         objectSets are listed once for all plugins, see
         'collect_containers'. Each operation is one undo step, see
-        'MayaHost.load_operation'.
+        'operation_scope'.
     """
     skip_discovery = True
     settings_category = SETTINGS_CATEGORY
@@ -1311,6 +1312,12 @@ class MayaLoadPlugin(LoadPlugin):
             version_locked=bool(record.get("version_locked")),
             transient_data={"host_record": record},
         )
+
+    @contextlib.contextmanager
+    def operation_scope(self, operation: str):
+        # References clear the undo queue anyway, see 'file -reference'
+        with lib.undo_chunk(f"AYON {operation}"):
+            yield
 
     def get_create_context(self) -> CreateContext:
         """CreateContext shared by the plugins of the current operation.
