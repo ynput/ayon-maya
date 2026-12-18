@@ -10,7 +10,7 @@ class PluginsModel(BaseSettingsModel):
 class ExplicitPluginsLoadingModel(BaseSettingsModel):
     """Maya Explicit Plugins Loading."""
     _isGroup: bool = True
-    enabled: bool = SettingsField(title="enabled")
+    enabled: bool = SettingsField(False, title="enabled")
     plugins_to_load: list[PluginsModel] = SettingsField(
         default_factory=list, title="Plugins To Load"
     )
