@@ -116,7 +116,7 @@ class ViewportOptionsSetting(BaseSettingsModel):
         1024, title="Texture Clamp Resolution"
     )
     renderDepthOfField: bool = SettingsField(
-        True, title="Depth of Field", section="Depth of Field"
+        False, title="Depth of Field", section="Depth of Field"
     )
     shadows: bool = SettingsField(True, title="Display Shadows")
     twoSidedLighting: bool = SettingsField(True, title="Two Sided Lighting")
@@ -273,9 +273,9 @@ class PlayblastProfilesModel(BaseSettingsModel):
 
 
 class ExtractPlayblastSetting(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
-    optional: bool = SettingsField(title="Optional")
-    active: bool = SettingsField(title="Active")
+    enabled: bool = SettingsField(False, title="Enabled")
+    optional: bool = SettingsField(False, title="Optional")
+    active: bool = SettingsField(False, title="Active")
     capture_preset: CapturePresetSetting = SettingsField(
         default_factory=CapturePresetSetting,
         title="DEPRECATED! Please use \"Profiles\" below. Capture Preset"

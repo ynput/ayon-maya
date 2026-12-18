@@ -54,3 +54,10 @@ class MayaAddon(AYONAddon, IHostAddon, IPluginPaths):
         return [
             os.path.join(MAYA_ROOT_DIR, "plugins", "workfile_actions")
         ]
+
+    def get_loader_action_plugin_paths(self, host_name):
+        if host_name != self.host_name:
+            return []
+        return [
+            os.path.join(MAYA_ROOT_DIR, "plugins", "load_actions")
+        ]

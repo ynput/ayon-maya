@@ -8,15 +8,6 @@ from ayon_core.lib import (
     EnumDef
 )
 
-TRANSPARENCIES = [
-    "preset",
-    "simple",
-    "object sorting",
-    "weighted average",
-    "depth peeling",
-    "alpha cut"
-]
-
 
 class CreateReview(plugin.MayaCreator):
     """Playblast reviewable"""
@@ -86,7 +77,7 @@ class CreateReview(plugin.MayaCreator):
                     default=preset["ViewportOptions"]["imagePlane"]),
             EnumDef("transparency",
                     label="Transparency",
-                    items=TRANSPARENCIES),
+                    items=["preset", *lib.TRANSPARENCY_ALGORITHMS]),
             BoolDef("panZoom",
                     label="Enable camera pan/zoom",
                     default=preset["Generic"]["pan_zoom"]),
