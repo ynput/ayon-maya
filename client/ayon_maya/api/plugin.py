@@ -44,7 +44,7 @@ from pyblish.api import ContextPlugin, InstancePlugin
 
 from . import lib
 from .lib import imprint, read, unlocked
-from .pipeline import containerise, parse_container
+from .pipeline import containerise, ls, parse_container
 
 log = Logger.get_logger()
 SETTINGS_CATEGORY = "maya"
@@ -1267,9 +1267,10 @@ class MayaLoader(LoaderPlugin):
 class MayaLoadPlugin(LoadPlugin):
     """Base class for Maya load plugins.
 
-    The scene is listed once for all plugins by 'MayaHost.get_containers',
-        plugins don't scan the scene for their containers. Each operation
-        is one undo step, see 'MayaHost.load_operation'.
+    A container is an AYON objectSet, identified by its name. The scene's
+        objectSets are listed once for all plugins, see
+        'collect_containers'. Each operation is one undo step, see
+        'MayaHost.load_operation'.
     """
     skip_discovery = True
     settings_category = SETTINGS_CATEGORY
@@ -1278,6 +1279,38 @@ class MayaLoadPlugin(LoadPlugin):
         super().apply_settings(project_settings)
         self.project_settings = project_settings
         self.load_settings = project_settings["maya"]["load"]
+
+    def collect_containers(self) -> list[ContainerItem]:
+        data = self.load_context.collection_shared_data
+        records_by_loader = data.get("maya_containers")
+        if records_by_loader is None:
+            records_by_loader = collections.defaultdict(list)
+            for record in ls():
+                records_by_loader[record.get("loader")].append(record)
+            data["maya_containers"] = records_by_loader
+        return [
+            self.container_from_record(record)
+            for record in records_by_loader.get(self.identifier, [])
+        ]
+
+    def container_from_record(self, record: dict[str, Any]) -> ContainerItem:
+        """Container of an objectSet, as 'parse_container' reads it.
+
+        The record is kept as 'host_record' for inventory actions.
+        """
+        return ContainerItem(
+            load_plugin_identifier=self.identifier,
+            scene_identifier=record["objectName"],
+            project_name=(
+                record.get("project_name")
+                or self.load_context.get_project_name()
+            ),
+            representation_id=record["representation"],
+            label=record["name"],
+            namespace=record["namespace"],
+            version_locked=bool(record.get("version_locked")),
+            transient_data={"host_record": record},
+        )
 
     def get_create_context(self) -> CreateContext:
         """CreateContext shared by the plugins of the current operation.
@@ -1315,9 +1348,7 @@ class MayaLoadPlugin(LoadPlugin):
             loader=self.identifier,
             suffix=suffix,
         )
-        return self.load_context.container_from_host_record(
-            parse_container(node)
-        )
+        return self.container_from_record(parse_container(node))
 
 
 class ReferenceLoadPlugin(MayaLoadPlugin):
@@ -1457,9 +1488,7 @@ class ReferenceLoadPlugin(MayaLoadPlugin):
         lib.set_attribute(
             node=node, attribute="loader", value=self.identifier
         )
-        return [self.load_context.container_from_host_record(
-            parse_container(node)
-        )]
+        return [self.container_from_record(parse_container(node))]
 
     def post_switch(self, node: str, context: RepresentationContext) -> None:
         """Called after a reference was switched in place.

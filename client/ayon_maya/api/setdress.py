@@ -386,7 +386,7 @@ def update_scene(set_container, containers, current_data, new_data, new_file):
 
     def remove_container(container):
         load_context.remove_containers(
-            [load_context.container_from_host_record(container)]
+            [load_context.get_container_by_id(container["objectName"])]
         )
 
     # Update the setdress hierarchy alembic
@@ -533,7 +533,7 @@ def update_scene(set_container, containers, current_data, new_data, new_file):
 
         new_version = new_parents.version["version"]
         load_context.update_containers(
-            [load_context.container_from_host_record(container)],
+            [load_context.get_container_by_id(container["objectName"])],
             [new_version],
         )
 
