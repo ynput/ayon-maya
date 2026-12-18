@@ -5,7 +5,7 @@ import math
 import os
 import uuid
 import attr
-from typing import Any, List, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 
 import ayon_api
 from ayon_core.pipeline import (
@@ -50,6 +50,14 @@ class Container:
 
 
 @attr.define
+class ContainerInfo:
+    """Resolved AYON entities for a loaded container."""
+    container: Container
+    product_entity: dict[str, Any]
+    representation_entity: dict[str, Any]
+
+
+@attr.define
 class LayoutElement:
     """Single element representing a loaded container in the layout.json"""
     # Loaded representation
@@ -59,16 +67,16 @@ class LayoutElement:
     representation: str
     version: str
     extension: str
-    host: List[str]
+    host: list[str]
     loader: str
 
     # Transformation
-    transform_matrix: List[List[float]]
-    basis: List[List[float]]
+    transform_matrix: list[list[float]]
+    basis: list[list[float]]
     rotation: dict
 
     # Child object transformations by object name
-    object_transform: list[dict[str, List[List[float]]]] = attr.ib(
+    object_transform: list[dict[str, list[list[float]]]] = attr.field(
         factory=list
     )
 
@@ -86,7 +94,7 @@ def is_valid_uuid(value) -> bool:
 
 
 def convert_matrix_to_4x4_list(
-        value) -> List[List[float]]:
+        value) -> list[list[float]]:
     """Convert matrix or flat list to 4x4 matrix list
     Example:
         >>> convert_matrix_to_4x4_list(om.MMatrix())
@@ -176,71 +184,18 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
             included_containers, node_to_scene_container
         )
 
-        # Query all representations from the included containers per project
-        repre_ids_by_project_name: dict[str, set[str]] = (
-            collections.defaultdict(set)
-        )
-        for container in included_containers:
-            repre_ids_by_project_name[container.project_name].add(
-                container.representation
-            )
-
-        representations_by_id: dict[str, dict] = {}
-        product_id_by_version_id: dict[str, str] = {}
-        products_by_id: dict[str, dict] = {}
-        for project_name, representation_ids in (
-            repre_ids_by_project_name.items()
-        ):
-            project_representations = list(ayon_api.get_representations(
-                project_name,
-                representation_ids=representation_ids,
-                fields={"id", "versionId", "context", "name"}
-            ))
-            representations_by_id.update(
-                (r["id"], r) for r in project_representations
-            )
-            version_ids = {r["versionId"] for r in project_representations}
-            project_product_id_by_version_id = {
-                v["id"]: v["productId"]
-                for v in ayon_api.get_versions(
-                    project_name,
-                    version_ids=version_ids,
-                    fields={"id", "productId"},
-                )
-            }
-            product_id_by_version_id.update(project_product_id_by_version_id)
-            products_by_id.update(
-                (p["id"], p)
-                for p in ayon_api.get_products(
-                    project_name,
-                    product_ids=set(project_product_id_by_version_id.values())
-                )
-            )
+        container_infos = self._query_container_entities(included_containers)
 
         # Process each container found in the layout instance
         elements: list[LayoutElement] = []
         with maintained_time():
             if sample_frame is not None:
                 cmds.currentTime(sample_frame)
-            for container in included_containers:
-                representation_id: str = container.representation
-                representation = representations_by_id.get(representation_id)
-                if not representation:
-                    self.log.warning(
-                        "Representation not found in project"
-                        f" '{container.project_name}'"
-                        f" for container: {container}"
-                    )
-                    continue
-
-                version_id: str = representation["versionId"]
-                product_id = product_id_by_version_id[version_id]
-                product_entity = products_by_id[product_id]
-
+            for info in container_infos:
                 element = self.get_container_element(
-                    container=container,
-                    representation=representation,
-                    product_entity=product_entity,
+                    container=info.container,
+                    representation=info.representation_entity,
+                    product_entity=info.product_entity,
                     allow_obj_transforms=allow_obj_transforms,
                     sample_frame=sample_frame,
                 )
@@ -253,15 +208,15 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
 
         # Define extract output file path
         stagingdir = self.staging_dir(instance)
-        json_filename = "{}.json".format(instance.name)
+        json_filename = f"{instance.name}.json"
         json_path = os.path.join(stagingdir, json_filename)
-        with open(json_path, "w+") as file:
+        with open(json_path, "w") as file:
             json.dump(json_data, fp=file, indent=2)
 
         json_representation = {
-            'name': 'json',
-            'ext': 'json',
-            'files': json_filename,
+            "name": "json",
+            "ext": "json",
+            "files": json_filename,
             "stagingDir": stagingdir,
         }
         instance.data.setdefault("representations", []).append(
@@ -271,12 +226,98 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
         self.log.debug("Extracted instance '%s' to: %s",
                        instance.name, json_representation)
 
+    def _query_container_entities(
+        self,
+        containers: set[Container],
+    ) -> list[ContainerInfo]:
+        """Query representations, versions, and products once per project."""
+        containers_by_project_name: dict[str, list[Container]] = (
+            collections.defaultdict(list)
+        )
+        for container in containers:
+            containers_by_project_name[container.project_name].append(
+                container
+            )
+
+        container_infos: list[ContainerInfo] = []
+        for project_name, project_containers in (
+            containers_by_project_name.items()
+        ):
+            representation_ids = {
+                container.representation for container in project_containers
+            }
+            representations_by_id = {
+                repre["id"]: repre
+                for repre in ayon_api.get_representations(
+                    project_name,
+                    representation_ids=representation_ids,
+                    fields={"id", "versionId", "context", "name"},
+                )
+            }
+            version_ids = {
+                repre["versionId"] for repre in representations_by_id.values()
+            }
+            product_id_by_version_id: dict[str, str] = {}
+            if version_ids:
+                product_id_by_version_id = {
+                    version["id"]: version["productId"]
+                    for version in ayon_api.get_versions(
+                        project_name,
+                        version_ids=version_ids,
+                        fields={"id", "productId"},
+                    )
+                }
+
+            product_ids = set(product_id_by_version_id.values())
+            products_by_id: dict[str, dict[str, Any]] = {}
+            if product_ids:
+                products_by_id = {
+                    product["id"]: product
+                    for product in ayon_api.get_products(
+                        project_name,
+                        product_ids=product_ids,
+                    )
+                }
+
+            for container in project_containers:
+                representation = representations_by_id.get(
+                    container.representation
+                )
+                if not representation:
+                    self.log.warning(
+                        "Representation not found in project"
+                        f" '{container.project_name}'"
+                        f" for container: {container}"
+                    )
+                    continue
+
+                product_id = product_id_by_version_id.get(
+                    representation["versionId"]
+                )
+                product_entity = (
+                    products_by_id.get(product_id) if product_id else None
+                )
+                if not product_entity:
+                    self.log.warning(
+                        "Product not found in project"
+                        f" '{container.project_name}'"
+                        f" for container: {container}"
+                    )
+                    continue
+
+                container_infos.append(ContainerInfo(
+                    container=container,
+                    product_entity=product_entity,
+                    representation_entity=representation,
+                ))
+
+        return container_infos
+
     def include_layout_loader_children(
         self,
         containers: set[Container],
         node_to_scene_containers: dict[str, Container]
     ) -> set[Container]:
-
         """Include children containers of LayoutLoader containers
         recursively.
 
@@ -328,7 +369,6 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
         )
         transform_matrix = self.create_transformation_matrix(local_matrix,
                                                              local_rotation)
-        transform_matrix = [list(row) for row in transform_matrix]
         rotation = {
             "x": local_rotation[0],
             "y": local_rotation[1],
@@ -401,7 +441,7 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
             rotation (list): Rotations of the asset
 
         Returns:
-            List[om.MMatrix]: List of transformation matrix of the asset
+            om.MMatrix: Converted transformation matrix of the asset
         """
         convert_transform = om.MTransformationMatrix(transform_mm)
         convert_translation = convert_transform.translation(om.MSpace.kWorld)
@@ -446,7 +486,10 @@ class ExtractLayout(plugin.MayaExtractorPlugin,
             child_transform_name: transform_matrix
         }
 
-    def _convert_layout_data(self, elements: list[LayoutElement])-> list[dict]:
+    def _convert_layout_data(
+        self,
+        elements: list[LayoutElement],
+    ) -> list[dict]:
         """Convert layout elements to JSON serializable data.
 
         Args:
