@@ -12,11 +12,10 @@ class CreateSetDress(plugin.MayaCreator):
     product_base_type = "setdress"
     product_type = product_base_type
     icon = "cubes"
+    description = "Set or assembly of loaded assets, as a Maya scene."
     exactSetMembersOnly = True
     shader = True
     default_variants = ["Main", "Anim"]
-
-    description = "Create a Setdress - a MayaScene for sets or assemblies."
 
     def get_instance_attr_defs(self):
         return [
