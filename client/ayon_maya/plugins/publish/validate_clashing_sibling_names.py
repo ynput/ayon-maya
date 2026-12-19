@@ -1,10 +1,12 @@
 from collections import defaultdict
 import inspect
 
+from maya import cmds
 import pyblish.api
 from ayon_core.pipeline.publish import (
     OptionalPyblishPluginMixin,
     PublishValidationError,
+    RepairAction,
     ValidateContentsOrder,
 )
 
@@ -49,7 +51,10 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
         "usd",
     ]
     label = "Validate clashing sibling names"
-    actions = [ayon_maya.api.action.SelectInvalidAction]
+    actions = [
+        ayon_maya.api.action.SelectInvalidAction,
+        RepairAction,
+    ]
 
     alembic_extractors = (
         "ExtractAlembic",
@@ -136,61 +141,7 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
         Returns:
             bool: Whether unique sibling names are required.
         """
-        extractors = self.alembic_extractors + self.usd_extractors
-        for plugin_name, extractor in self._iter_active_extractors(
-                instance, extractors):
-            # Alembic caches lose their namespaces on reference regardless
-            # of the `stripNamespaces` export setting.
-            if plugin_name in self.alembic_extractors:
-                return True
-            if self._strips_namespaces(instance, plugin_name, extractor):
-                return True
-        return False
-
-    def _iter_active_extractors(self, instance, plugin_names):
-        """Yield the `(plugin_name, extractor)` of active extractors.
-
-        Args:
-            instance (Instance): The pyblish instance.
-            plugin_names (Iterable[str]): Names of the extractors to check.
-
-        Yields:
-            tuple[str, type]: Name and plug-in class of an active extractor.
-        """
-        for plugin_name in plugin_names:
-            extractor = self._get_active_extractor(instance, plugin_name)
-            if extractor:
-                yield plugin_name, extractor
-
-    def _strips_namespaces(self, instance, plugin_name, extractor) -> bool:
-        """Return whether the extractor strips namespaces on export.
-
-        Args:
-            instance (Instance): The pyblish instance.
-            plugin_name (str): Name of the extractor plug-in.
-            extractor (type): The extractor plug-in class.
-
-        Returns:
-            bool: Whether namespaces are stripped.
-        """
-        # TODO: Preferably there would be a better way to detect whether the
-        #   flag was enabled or not.
-        # Use the value from the instance publish attributes
         publish_attributes = instance.data.get("publish_attributes", {})
-        if publish_attributes.get(plugin_name, {}).get("stripNamespaces"):
-            return True
-
-        # Find some default on the plugin class, if any
-        if getattr(extractor, "stripNamespaces", False):
-            self.log.debug(
-                f"{plugin_name} has strip namespaces enabled as "
-                "default value.")
-            return True
-
-        return False
-
-    def _get_active_extractor(self, instance, plugin_name):
-        """Return the plug-in if it is active for the instance, else None."""
         publish_plugins = (
             instance.context.data["create_context"].publish_plugins
         )
@@ -198,6 +149,44 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
             plugin.__name__: plugin for plugin in publish_plugins
         }
 
+        for plugin_name in self.alembic_extractors:
+            if self._get_active_extractor(
+                instance, plugins_by_name, publish_attributes, plugin_name
+            ):
+                return True
+
+        for plugin_name in self.usd_extractors:
+            extractor = self._get_active_extractor(
+                instance, plugins_by_name, publish_attributes, plugin_name
+            )
+            if extractor and self._strips_namespaces(
+                publish_attributes, plugin_name, extractor
+            ):
+                return True
+
+        return False
+
+    def _strips_namespaces(
+        self, publish_attributes, plugin_name, extractor
+    ) -> bool:
+        """Return whether the extractor strips namespaces on export.
+
+        Args:
+            publish_attributes (dict): Instance publish attributes.
+            plugin_name (str): Name of the extractor plug-in.
+            extractor (type): The extractor plug-in class.
+
+        Returns:
+            bool: Whether namespaces are stripped.
+        """
+        plugin_attributes = publish_attributes.get(plugin_name, {})
+        default = getattr(extractor, "stripNamespaces", False)
+        return plugin_attributes.get("stripNamespaces", default)
+
+    def _get_active_extractor(
+        self, instance, plugins_by_name, publish_attributes, plugin_name
+    ):
+        """Return the plug-in if it is active for the instance, else None."""
         plugin = plugins_by_name.get(plugin_name)
         if not plugin:
             self.log.debug(f"Plugin {plugin_name} not found. "
@@ -210,11 +199,11 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
                            "It is disabled in settings")
             return None
 
-        # Check if optional state has active state set to False
-        publish_attributes = instance.data.get("publish_attributes", {})
+        # Check per-instance active state for optional plug-ins
         default_active = getattr(plugin, "active", True)
         active_for_instance = publish_attributes.get(
-            plugin_name, {}).get("active", default_active)
+            plugin_name, {}
+        ).get("active", default_active)
         if not active_for_instance:
             self.log.debug(
                 f"Plugin {plugin_name} is disabled for this instance.")
@@ -230,6 +219,59 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
             return None
 
         return plugin
+
+    @classmethod
+    def repair(cls, instance):
+        """Rename clashing siblings by prefixing their short name with their
+        namespace so they stay unique even when namespaces are stripped."""
+        invalid = cls.get_invalid(instance)
+        if not invalid:
+            return
+
+        used_stripped_names = {
+            remove_namespace(node) for node in instance
+        }
+
+        # Rename deepest nodes first so parent renames never invalidate
+        # remaining paths.
+        for node in sorted(
+            invalid, key=lambda path: path.count("|"), reverse=True
+        ):
+            if not cmds.objExists(node):
+                continue
+
+            if cmds.referenceQuery(node, isNodeReferenced=True):
+                cls.log.warning(
+                    f"Skipping referenced node (cannot rename): {node}"
+                )
+                continue
+
+            if cmds.lockNode(node, query=True, lock=True)[0]:
+                cls.log.warning(
+                    f"Skipping locked node (cannot rename): {node}"
+                )
+                continue
+
+            parent, _, leaf = node.rpartition("|")
+            namespace, _, short_name = leaf.rpartition(":")
+            if not namespace:
+                continue
+
+            prefix = namespace.replace(":", "_").rstrip("_")
+            suffix = short_name.lstrip("_")
+            base_name = f"{prefix}_{suffix}" if suffix else prefix
+
+            parent_stripped = remove_namespace(parent)
+            new_short_name = base_name
+            index = 1
+            while f"{parent_stripped}|{new_short_name}" in used_stripped_names:
+                new_short_name = f"{base_name}_{index}"
+                index += 1
+
+            new_name = f"{namespace}:{new_short_name}"
+            cls.log.info(f"Renaming clashing node '{node}' -> '{new_name}'")
+            cmds.rename(node, new_name)
+            used_stripped_names.add(f"{parent_stripped}|{new_short_name}")
 
     def get_description(self):
         return inspect.cleandoc("""
