@@ -207,25 +207,13 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
 
     def get_description(self):
         return inspect.cleandoc("""
-            ### Clashing sibling names
+            ### Clashing sibling names with stripped namespaces
 
-            Sibling nodes are found whose names are not unique once their
-            namespaces are removed, e.g. `hero_01_:_GRP` and `hero_02_:_GRP`
-            under the same parent.
+            The export has **strip namespaces** enabled but a conflict on
+            sibling names are found where, without namespaces, they do not have
+            unique names and can not be exported.
 
-            Maya's Alembic importer discards the namespaces stored in an
-            Alembic cache when the cache is *referenced* and then renumbers
-            clashing sibling names (`_GRP`, `_GRP1`, `_GRP2`) in load order.
-            That makes the node names unstable between versions and can break
-            existing reference edits, so the cache can not be loaded
-            reliably.
-
-            To resolve this, rename the conflicting nodes so that they are
-            unique without their namespace (e.g. rename `hero_01_:_GRP` to
-            `hero_01_GRP`), or restructure the hierarchy so that nodes
-            sharing a parent do not have the same name.
-
-            Note: disabling 'strip namespaces' on the export does not
-            resolve this, because Maya discards the namespaces when
-            referencing the cache regardless.
+            To resolve this, either export with 'strip namespaces' disabled or
+            reorder the hierarchy so that nodes sharing the parent do not have
+            the same name.
         """)
