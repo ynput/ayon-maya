@@ -1,12 +1,9 @@
 from collections import defaultdict
 import inspect
 
-from maya import cmds
-import pyblish.api
 from ayon_core.pipeline.publish import (
     OptionalPyblishPluginMixin,
     PublishValidationError,
-    RepairAction,
     ValidateContentsOrder,
 )
 
@@ -51,10 +48,7 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
         "usd",
     ]
     label = "Validate clashing sibling names"
-    actions = [
-        ayon_maya.api.action.SelectInvalidAction,
-        RepairAction,
-    ]
+    actions = [ayon_maya.api.action.SelectInvalidAction]
 
     alembic_extractors = (
         "ExtractAlembic",
@@ -151,13 +145,13 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
 
         for plugin_name in self.alembic_extractors:
             if self._get_active_extractor(
-                instance, plugins_by_name, publish_attributes, plugin_name
+                plugins_by_name, publish_attributes, plugin_name
             ):
                 return True
 
         for plugin_name in self.usd_extractors:
             extractor = self._get_active_extractor(
-                instance, plugins_by_name, publish_attributes, plugin_name
+                plugins_by_name, publish_attributes, plugin_name
             )
             if extractor and self._strips_namespaces(
                 publish_attributes, plugin_name, extractor
@@ -184,7 +178,7 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
         return plugin_attributes.get("stripNamespaces", default)
 
     def _get_active_extractor(
-        self, instance, plugins_by_name, publish_attributes, plugin_name
+        self, plugins_by_name, publish_attributes, plugin_name
     ):
         """Return the plug-in if it is active for the instance, else None."""
         plugin = plugins_by_name.get(plugin_name)
@@ -209,69 +203,7 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
                 f"Plugin {plugin_name} is disabled for this instance.")
             return None
 
-        # Check if the instance, according to pyblish is a match for the
-        # plug-in. This may e.g. be excluded due to different families
-        # or matching algorithm (e.g. ExtractMultiverseUsdAnim uses
-        # `pyblish.api.Subset`
-        if not pyblish.api.instances_by_plugin([instance], plugin):
-            self.log.debug(
-                f"Plugin {plugin_name} does not match for this instance.")
-            return None
-
         return plugin
-
-    @classmethod
-    def repair(cls, instance):
-        """Rename clashing siblings by prefixing their short name with their
-        namespace so they stay unique even when namespaces are stripped."""
-        invalid = cls.get_invalid(instance)
-        if not invalid:
-            return
-
-        used_stripped_names = {
-            remove_namespace(node) for node in instance
-        }
-
-        # Rename deepest nodes first so parent renames never invalidate
-        # remaining paths.
-        for node in sorted(
-            invalid, key=lambda path: path.count("|"), reverse=True
-        ):
-            if not cmds.objExists(node):
-                continue
-
-            if cmds.referenceQuery(node, isNodeReferenced=True):
-                cls.log.warning(
-                    f"Skipping referenced node (cannot rename): {node}"
-                )
-                continue
-
-            if cmds.lockNode(node, query=True, lock=True)[0]:
-                cls.log.warning(
-                    f"Skipping locked node (cannot rename): {node}"
-                )
-                continue
-
-            parent, _, leaf = node.rpartition("|")
-            namespace, _, short_name = leaf.rpartition(":")
-            if not namespace:
-                continue
-
-            prefix = namespace.replace(":", "_").rstrip("_")
-            suffix = short_name.lstrip("_")
-            base_name = f"{prefix}_{suffix}" if suffix else prefix
-
-            parent_stripped = remove_namespace(parent)
-            new_short_name = base_name
-            index = 1
-            while f"{parent_stripped}|{new_short_name}" in used_stripped_names:
-                new_short_name = f"{base_name}_{index}"
-                index += 1
-
-            new_name = f"{namespace}:{new_short_name}"
-            cls.log.info(f"Renaming clashing node '{node}' -> '{new_name}'")
-            cmds.rename(node, new_name)
-            used_stripped_names.add(f"{parent_stripped}|{new_short_name}")
 
     def get_description(self):
         return inspect.cleandoc("""
