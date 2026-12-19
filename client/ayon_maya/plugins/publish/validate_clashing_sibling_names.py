@@ -1,5 +1,6 @@
 from collections import defaultdict
 import inspect
+import pyblish.api
 
 from ayon_core.pipeline.publish import (
     OptionalPyblishPluginMixin,
@@ -145,13 +146,15 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
 
         for plugin_name in self.alembic_extractors:
             if self._get_active_extractor(
-                plugins_by_name, publish_attributes, plugin_name
+                instance, plugins_by_name,
+                publish_attributes, plugin_name
             ):
                 return True
 
         for plugin_name in self.usd_extractors:
             extractor = self._get_active_extractor(
-                plugins_by_name, publish_attributes, plugin_name
+                instance, plugins_by_name,
+                publish_attributes, plugin_name
             )
             if extractor and self._strips_namespaces(
                 publish_attributes, plugin_name, extractor
@@ -178,13 +181,18 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
         return plugin_attributes.get("stripNamespaces", default)
 
     def _get_active_extractor(
-        self, plugins_by_name, publish_attributes, plugin_name
+        self, instance, plugins_by_name, publish_attributes, plugin_name
     ):
         """Return the plug-in if it is active for the instance, else None."""
         plugin = plugins_by_name.get(plugin_name)
         if not plugin:
             self.log.debug(f"Plugin {plugin_name} not found. "
                            "It may be disabled in settings")
+            return None
+
+        if not pyblish.api.instances_by_plugin([instance], plugin):
+            self.log.debug(
+                f"Plugin {plugin_name} does not match for this instance.")
             return None
 
         # Check if plug-in is globally enabled
