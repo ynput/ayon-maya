@@ -21,6 +21,7 @@ class ExtractMayaSceneRaw(plugin.MayaExtractorPlugin,
     """
 
     label = "Maya Scene (Raw)"
+    section_label = "Maya Scene Options"
     families = ["mayaAscii",
                 "mayaScene",
                 "setdress",
