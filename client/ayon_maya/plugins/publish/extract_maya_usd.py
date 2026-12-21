@@ -4,7 +4,7 @@ import os
 from typing import Any
 
 from ayon_core.pipeline import OptionalPyblishPluginMixin
-from ayon_core.lib import BoolDef, EnumDef, UILabelDef, UISeparatorDef
+from ayon_core.lib import BoolDef, EnumDef
 from ayon_maya.api.lib import maintained_selection, maintained_time
 from ayon_maya.api import plugin
 
@@ -578,11 +578,7 @@ class ExtractMayaUsd(plugin.MayaExtractorPlugin,
         if not cls.overrides:
             return defs
 
-        attr_defs = [
-            UISeparatorDef("sep_usd_options"),
-            UILabelDef("USD Options"),
-        ]
-        attr_defs.extend(defs)
+        attr_defs = list(defs)
         # The Arguments that can be modified by the Publisher
         override_defs = cls._get_additional_attr_defs(is_enabled)
         overrides = set(cls.overrides)
@@ -591,10 +587,6 @@ class ExtractMayaUsd(plugin.MayaExtractorPlugin,
                 continue
 
             attr_defs.append(value)
-
-        attr_defs.append(
-            UISeparatorDef("sep_usd_options_end")
-        )
         return attr_defs
 
     @classmethod
