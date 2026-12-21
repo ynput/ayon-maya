@@ -27,8 +27,6 @@ from ayon_core.pipeline import (
     get_current_project_name,
     get_current_folder_path,
     discover_loader_plugins,
-    loaders_from_representation,
-    load_container,
     registered_host,
     AVALON_CONTAINER_ID,
     AVALON_INSTANCE_ID,
@@ -36,7 +34,12 @@ from ayon_core.pipeline import (
     AYON_CONTAINER_ID,
     Anatomy,
 )
-from ayon_core.pipeline.load import get_representation_path_with_anatomy
+from ayon_core.pipeline.load import (
+    get_representation_context,
+    get_representation_path_with_anatomy,
+    loaders_from_repre_context,
+    load_with_repre_context,
+)
 from ayon_core.lib import NumberDef
 from ayon_core.pipeline.context_tools import get_current_task_entity
 from ayon_core.pipeline.create import CreateContext
@@ -2035,36 +2038,112 @@ def get_representation_path_by_project(project_name, repre_entity):
 
 
 # region LOOKDEV
-def list_looks(project_name, folder_id):
-    """Return all look products for the given folder.
+# Last version of each look product that has an active `ma` representation.
+# Filtering representations on the server instead of querying them per
+# version keeps the query fast for many looks.
+_LOOKS_QUERY = """
+query MayaLooks(
+    $projectName: String!,
+    $folderIds: [String!],
+    $productFilter: String,
+    $representationFilter: String,
+    $after: String
+) {
+  project(name: $projectName) {
+    versions(
+      folderIds: $folderIds,
+      latestOnly: true,
+      productFilter: $productFilter,
+      representationFilter: $representationFilter,
+      first: 1000,
+      after: $after
+    ) {
+      pageInfo { endCursor hasNextPage }
+      edges { node {
+        productId
+        active
+        product { name folderId }
+      } }
+    }
+  }
+}
+"""
 
-    This assumes all look products start with "look*" in their names.
+
+def list_looks(project_name, folder_ids):
+    """Return the look products of the folders that can be assigned in Maya.
+
+    Only products whose last version is active and has an active `ma`
+    look file are returned, as used by `assign_look_by_version`. Looks
+    published by other hosts are skipped.
+
+    Args:
+        project_name (str): Project name.
+        folder_ids (Iterable[str]): Folder ids.
 
     Returns:
-        list[dict[str, Any]]: List of look products.
+        list[dict[str, Any]]: Look products with `id`, `name` and
+            `folderId`.
 
     """
+    folder_ids = list(folder_ids)
+    if not folder_ids:
+        return []
+
     # TODO this should filter by 'product_base_types'
     # - can be used only with server version >= 1.14.0
-    return list(ayon_api.get_products(
-        project_name, folder_ids=[folder_id], product_types={"look"}
-    ))
+    variables = {
+        "projectName": project_name,
+        "folderIds": folder_ids,
+        "productFilter": json.dumps({"conditions": [
+            {"key": "product_type", "operator": "in", "value": ["look"]},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "representationFilter": json.dumps({"conditions": [
+            {"key": "name", "operator": "eq", "value": "ma"},
+            {"key": "active", "operator": "eq", "value": True},
+        ]}),
+        "after": None,
+    }
+    con = ayon_api.get_server_api_connection()
+    output = []
+    while True:
+        response = con.query_graphql(_LOOKS_QUERY, variables)
+        if response.errors:
+            raise RuntimeError(
+                f"Failed to query looks: {response.errors}"
+            )
+        versions = response.data["data"]["project"]["versions"]
+        for edge in versions["edges"]:
+            version = edge["node"]
+            if version["active"]:
+                output.append(
+                    {"id": version["productId"], **version["product"]}
+                )
+
+        page_info = versions["pageInfo"]
+        if not page_info["hasNextPage"]:
+            return output
+        variables["after"] = page_info["endCursor"]
 
 
-def assign_look_by_version(nodes, version_id):
+def assign_look_by_version(nodes, version_id, project_name=None):
     """Assign nodes a specific published look version by id.
 
     This assumes the nodes correspond with the asset.
 
     Args:
         nodes(list): nodes to assign look to
-        version_id (bson.ObjectId): database id of the version
+        version_id (str): Id of the look version.
+        project_name (Optional[str]): Project the look version belongs to.
+            Defaults to the current project.
 
     Returns:
         None
     """
 
-    project_name = get_current_project_name()
+    if project_name is None:
+        project_name = get_current_project_name()
 
     # Get representations of shader file and relationships
     representations = list(ayon_api.get_representations(
@@ -2090,15 +2169,18 @@ def assign_look_by_version(nodes, version_id):
         log.info("Using look for the first time ..")
 
         # Load file
+        repre_context = get_representation_context(
+            project_name, look_representation
+        )
         _loaders = discover_loader_plugins()
-        loaders = loaders_from_representation(_loaders, representation_id)
+        loaders = loaders_from_repre_context(_loaders, repre_context)
         Loader = next((i for i in loaders if i.__name__ == "LookLoader"), None)
         if Loader is None:
             raise RuntimeError("Could not find LookLoader, this is a bug")
 
         # Reference the look file
         with maintained_selection():
-            container_node = load_container(Loader, look_representation)
+            container_node = load_with_repre_context(Loader, repre_context)
 
     # Get container members
     shader_nodes = get_container_members(container_node)

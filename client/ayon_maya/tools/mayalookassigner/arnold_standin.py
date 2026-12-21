@@ -338,16 +338,19 @@ def assign_look(
 def assign_look_by_version(
         standin,
         version_id,
-        nodes_by_id=None):
+        nodes_by_id=None,
+        project_name=None):
     """Assign a look to an aiStandIn node by look version id.
-    
+
     Args:
         standin (str): aiStandIn node.
-        version_id (str): Look product version id. 
+        version_id (str): Look product version id.
         nodes_by_id (Optional[Dict[str, list[str]]]): Pre-computed dictionary
             with node ids and paths, as optimization or as filter to only
-            consider a subset of the nodes using e.g. 
+            consider a subset of the nodes using e.g.
             `get_nodes_by_id_filtered`.
+        project_name (Optional[str]): Project the look version belongs to.
+            Defaults to the current project.
     """
     if nodes_by_id is None:
         nodes_by_id = get_nodes_by_id(standin)
@@ -365,8 +368,8 @@ def assign_look_by_version(
     }
 
     # Get look data to assign
-    relationships = lib.get_look_relationships(version_id)
-    shader_nodes, container_node = lib.load_look(version_id)
+    relationships = lib.get_look_relationships(version_id, project_name)
+    shader_nodes, container_node = lib.load_look(version_id, project_name)
     namespace = shader_nodes[0].split(":")[0]
 
     edits = list(

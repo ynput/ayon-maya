@@ -1,3 +1,5 @@
+import os
+
 from ayon_maya.api.lib import (
     get_container_members,
     namespaced,
@@ -87,7 +89,7 @@ class ImagePlaneLoader(plugin.Loader):
     product_types = product_base_types
     label = "Load imagePlane"
     representations = {"*"}
-    extensions = {"mov", "mp4", "exr", "png", "jpg", "jpeg"}
+    extensions = {"mov", "exr", "png", "jpg", "jpeg"}
     icon = "image"
     color = "orange"
 
@@ -167,9 +169,7 @@ class ImagePlaneLoader(plugin.Loader):
             plug = "{}.{}".format(image_plane_shape, attr)
             cmds.setAttr(plug, value)
 
-        movie_representations = {"mov", "preview"}
-        if context["representation"]["name"] in movie_representations:
-            cmds.setAttr(image_plane_shape + ".type", 2)
+        self._set_type(image_plane_shape, path)
         self._set_use_frame_extension(
             image_plane_shape, context["representation"])
 
@@ -223,6 +223,7 @@ class ImagePlaneLoader(plugin.Loader):
         cmds.setAttr("{}.imageName".format(image_plane_shape),
                      path,
                      type="string")
+        self._set_type(image_plane_shape, path)
         self._set_use_frame_extension(image_plane_shape, repre_entity)
         for key, value in [
             ("representation", repre_entity["id"]),
@@ -271,6 +272,11 @@ class ImagePlaneLoader(plugin.Loader):
             cmds.setAttr(plug, value)
 
         return start_frame, end_frame
+
+    def _set_type(self, image_plane_shape, path):
+        """Set the image plane to show a movie or an image (sequence)."""
+        is_movie = os.path.splitext(path)[1].lower() in {".mov", ".mp4"}
+        cmds.setAttr("{}.type".format(image_plane_shape), 2 if is_movie else 0)
 
     @staticmethod
     def _set_use_frame_extension(image_plane_shape, representation):

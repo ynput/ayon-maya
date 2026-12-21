@@ -122,6 +122,7 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         renderer = instance.data['renderer']
         layer = instance.data["renderlayer"]
         cameras = instance.data.get("cameras", [])
+        aov_separator = cls.get_aov_separator(instance)
 
         # Prefix attribute can return None when a value was never set
         prefix = lib.get_attr_in_layer(cls.ImagePrefixes[renderer],
@@ -167,13 +168,13 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
 
             scene_sep = cmds.getAttr(
                 "{}.fileNameRenderElementSeparator".format(node))
-            if scene_sep != instance.data.get("aovSeparator", "_"):
+            if scene_sep != aov_separator:
                 cls.log.error("AOV separator is not set correctly.")
                 invalid = True
 
         if renderer == "redshift":
             redshift_AOV_prefix = cls.redshift_AOV_prefix.replace(
-                "{aov_separator}", instance.data.get("aovSeparator", "_")
+                "{aov_separator}", aov_separator
             )
             if re.search(cls.R_AOV_TOKEN, prefix):
                 invalid = True
@@ -305,7 +306,7 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         when they are not, because the validation requires that.
         """
         renderer = instance.data["renderer"]
-        aov_separator = instance.data.get("aovSeparator", "_")
+        aov_separator = cls.get_aov_separator(instance)
         render_settings = (
             instance.context.data["project_settings"]["maya"]
             ["render_settings"]
@@ -314,17 +315,11 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         prefix = prefix.replace("{aov_separator}", aov_separator)
 
         if renderer == "arnold":
-            if cmds.getAttr("defaultArnoldDriver.mergeAOVs"):
-                aov_token = f"(?:{cls.R_AOV_TOKEN.pattern})"
-                separator = re.escape(aov_separator)
-                prefix = re.sub(
-                    f"{separator}{aov_token}|{aov_token}{separator}?",
-                    "",
-                    prefix,
-                    flags=re.IGNORECASE
-                )
-            elif not re.search(cls.R_AOV_TOKEN, prefix):
-                prefix += aov_separator + "<RenderPass>"
+            prefix = RenderSettings.get_arnold_image_prefix(
+                prefix,
+                aov_separator,
+                cmds.getAttr("defaultArnoldDriver.mergeAOVs")
+            )
 
         return prefix
 
@@ -382,11 +377,25 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
         return result
 
     @classmethod
+    def get_aov_separator(cls, instance):
+        """Return the AOV separator from the render settings.
+
+        The collected `aovSeparator` is the one the scene renders with, so
+        the scene is validated against the render settings instead.
+        """
+        render_settings = (
+            instance.context.data["project_settings"]["maya"]
+            ["render_settings"]
+        )
+        return cls._aov_chars[render_settings["aov_separator"]]
+
+    @classmethod
     def repair(cls, instance):
         renderer = instance.data['renderer']
         layer_node = instance.data['setMembers']
+        aov_separator = cls.get_aov_separator(instance)
         redshift_AOV_prefix = cls.redshift_AOV_prefix.replace(
-            "{aov_separator}", instance.data.get("aovSeparator", "_")
+            "{aov_separator}", aov_separator
         )
         for data in cls.get_nodes(instance, renderer):
             if not data["values"]:
@@ -425,10 +434,10 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
                     node = vray_settings[0]
 
                 cmds.optionMenuGrp("vrayRenderElementSeparator",
-                                   v=instance.data.get("aovSeparator", "_"))
+                                   v=aov_separator)
                 cmds.setAttr(
                     "{}.fileNameRenderElementSeparator".format(node),
-                    instance.data.get("aovSeparator", "_"),
+                    aov_separator,
                     type="string"
                 )
 
