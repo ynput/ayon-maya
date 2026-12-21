@@ -13,6 +13,7 @@ class CreateRedshiftProxy(plugin.MayaCreator):
     product_base_type = "redshiftproxy"
     product_type = product_base_type
     icon = "gears"
+    description = "Redshift proxy (.rs) export."
 
     def get_instance_attr_defs(self):
 

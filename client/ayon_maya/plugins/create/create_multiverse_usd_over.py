@@ -14,6 +14,7 @@ class CreateMultiverseUsdOver(plugin.MayaCreator):
     product_base_type = "mvUsdOverride"
     product_type = product_base_type
     icon = "cubes"
+    description = "USD overrides on a Multiverse compound."
 
     def get_instance_attr_defs(self):
         defs = lib.collect_animation_defs(

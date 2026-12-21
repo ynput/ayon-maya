@@ -1,4 +1,5 @@
 import inspect
+
 from ayon_maya.api import (
     lib,
     plugin
@@ -14,7 +15,7 @@ class CreateOxCache(plugin.MayaCreator):
     product_base_type = "oxcache"
     product_type = product_base_type
     icon = "pagelines"
-    description = "Ornatrix Cache"
+    description = "Alembic cache of Ornatrix hair."
 
     def get_instance_attr_defs(self):
 
