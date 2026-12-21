@@ -1,3 +1,5 @@
+import inspect
+
 from maya import cmds
 
 from ayon_maya.api import (
@@ -14,6 +16,17 @@ class CreateYetiRig(plugin.MayaCreator):
     product_base_type = "yetiRig"
     product_type = product_base_type
     icon = "usb"
+    description = "Yeti setup to re-apply on animated geometry."
+    detailed_description = inspect.cleandoc("""
+        ### Yeti Rig
+
+        Publishes a Yeti setup so it can be applied to animated geometry,
+        for example to the pointcache of an animated character.
+
+        Add the `pgYetiMaya` nodes to the instance, and add the meshes the
+        fur grows on to the `input_SET`. When loaded, those inputs are
+        connected to the matching meshes in the scene.
+    """)
 
     def create(self, product_name, instance_data, pre_create_data):
 

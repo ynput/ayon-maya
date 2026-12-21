@@ -49,6 +49,22 @@ from ayon_core.pipeline.workfile.lock_workfile import (
     is_workfile_locked,
     is_workfile_lock_enabled
 )
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.host import ITaskInUseHost
+    from ayon_core.pipeline.workfile.task_usage import (
+        install_task_usage_tracker,
+        uninstall_task_usage_tracker,
+    )
+    HAS_TASK_IN_USE = True
+except ImportError:
+    class ITaskInUseHost:
+        """Interface is not available in older ayon-core versions."""
+
+    HAS_TASK_IN_USE = False
+
 from ayon_maya import MAYA_ROOT_DIR
 from ayon_maya.lib import create_workspace_mel
 
@@ -74,11 +90,10 @@ WORKFILE_BUILD_PATH = os.path.join(PLUGINS_DIR, "workfile_build")
 
 AVALON_CONTAINERS = ":AVALON_CONTAINERS"
 
-# Track whether the workfile tool is about to save
-_about_to_save = False
 
-
-class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
+class MayaHost(
+    HostBase, IWorkfileHost, ILoadHost, IPublishHost, ITaskInUseHost
+):
     name = "maya"
     supports_new_workfile = True
 
@@ -130,6 +145,11 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         self._register_callbacks()
 
         menu.install(project_settings)
+        if HAS_TASK_IN_USE:
+            # Maya does not call 'atexit' callbacks on exit
+            register_event_callback(
+                "before.close", uninstall_task_usage_tracker
+            )
 
         register_event_callback("save", on_save)
         register_event_callback("open", on_open)
@@ -227,6 +247,9 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         to the previous context's workdir, so the workdir is computed from the
         new context instead.
 
+        When saving the workfile into a different folder or task, the user is
+        also offered to match the scene settings to the new context.
+
         Args:
             context_change_data (ContextChangeData): Object with information
                 about context change.
@@ -255,17 +278,19 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
                 "Can't set project for new context because path does not "
                 "exist: %s", workdir
             )
-            return
+        else:
+            self.log.info(
+                "Updating Maya workspace for context change to %s", workdir
+            )
+            _set_project(workdir)
 
-        self.log.info(
-            "Updating Maya workspace for context change to %s", workdir
-        )
-        _set_project(workdir)
+            # Set Maya fileDialog's start-dir to /scenes
+            frule_scene = cmds.workspace(fileRuleEntry="scene")
+            cmds.optionVar(stringValue=("browserLocationmayaBinaryscene",
+                                        workdir + "/" + frule_scene))
 
-        # Set Maya fileDialog's start-dir to /scenes
-        frule_scene = cmds.workspace(fileRuleEntry="scene")
-        cmds.optionVar(stringValue=("browserLocationmayaBinaryscene",
-                                    workdir + "/" + frule_scene))
+        if context_change_data.reason == ContextChangeReason.workfile_save:
+            lib.prompt_reset_context()
 
     def _register_callbacks(self):
         for handler, event in self._op_events.copy().items():
@@ -358,6 +383,11 @@ class MayaHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def on_init_end(self):
         self.app_launch_completed = True
+
+        # Workfile opened on launch is open at this point, the notice can
+        #   offer to save a new version of it
+        if HAS_TASK_IN_USE and not lib.IS_HEADLESS:
+            install_task_usage_tracker(self)
 
         # If we haven't opened a file on launch, then allow to trigger
         # app launch template builder
@@ -735,10 +765,6 @@ def on_save():
         for node, new_id in lib.generate_ids(nodes):
             lib.set_id(node, new_id, overwrite=False)
 
-    # We are now starting the actual save directly
-    global _about_to_save
-    _about_to_save = False
-
 
 def on_open():
     """On scene open let's assume the containers have changed."""
@@ -794,13 +820,8 @@ def on_new():
 
 
 def on_task_changed():
-    """Update the menu label and prompt to reset context settings on save."""
+    """Update the menu label for the new context."""
     menu.update_menu_task_label()
-
-    global _about_to_save
-    if not lib.IS_HEADLESS and _about_to_save:
-        # Let's prompt the user to update the context settings or not
-        lib.prompt_reset_context()
 
 
 def before_workfile_open():
@@ -815,9 +836,6 @@ def before_workfile_save(event):
     workdir_path = event["workdir_path"]
     if workdir_path:
         create_workspace_mel(workdir_path, project_name)
-
-    global _about_to_save
-    _about_to_save = True
 
 
 def workfile_save_before_xgen(event):

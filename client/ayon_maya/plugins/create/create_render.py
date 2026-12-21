@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Create ``Render`` instance in Maya."""
+import inspect
 import typing
 from typing import Optional, Any
 
@@ -34,6 +35,21 @@ class CreateRender(plugin.RenderlayerCreator):
     product_type = product_base_type
     label = "Render"
     icon = "eye"
+    description = "Render the scene's render setup layers."
+    detailed_description = inspect.cleandoc("""
+        ### Render
+
+        Enables publishing of renders for this scene. Every renderable
+        Render Setup layer becomes its own render instance in the
+        publisher; you do not create one per layer.
+
+        Disable a layer's instance in the publisher, or make the layer
+        non-renderable, to skip it. A layer needs exactly one renderable
+        camera.
+
+        The renders are submitted to the farm by default. Use **Render
+        target** to render locally instead.
+    """)
 
     singleton_node_name = "renderingMain"
 
@@ -71,13 +87,16 @@ class CreateRender(plugin.RenderlayerCreator):
         if host_name is None:
             host_name = self.create_context.host_name
 
+        if product_type in (None, self.product_base_type):
+            product_type = "render"
+
         return get_product_name(
             project_name=project_name,
             folder_entity=folder_entity,
             task_entity=task_entity,
             host_name=host_name,
             product_base_type="render",
-            product_type=product_type or "render",
+            product_type=product_type,
             variant=variant,
             project_settings=self.project_settings,
         )
@@ -172,7 +191,11 @@ class CreateRender(plugin.RenderlayerCreator):
             # TODO: Should these move to submit_maya_deadline plugin?
             # Tile rendering
             BoolDef("tileRendering",
-                    label="Enable tiled rendering",
+                    label="Render Frames In Tiles",
+                    tooltip="Split each frame into Tiles X by Tiles Y "
+                            "regions rendered as separate Deadline tasks "
+                            "and assemble them into full frames. Not "
+                            "related to tiled EXR output.",
                     default=False),
             NumberDef("tilesX",
                       label="Tiles X",
@@ -187,8 +210,14 @@ class CreateRender(plugin.RenderlayerCreator):
 
             # Additional settings
             BoolDef("convertToScanline",
-                    label="Convert to Scanline",
-                    tooltip="Convert the output images to scanline images",
+                    label="Convert EXR To Scanline",
+                    tooltip="Convert rendered EXRs from tiled to scanline "
+                            "when publishing on the farm. Compositing apps "
+                            "like Nuke read scanline EXRs faster; tiled "
+                            "EXRs only help to read parts of very large "
+                            "images. Enable it when the renderer writes "
+                            "tiled EXRs, e.g. Arnold with 'Tiled EXR' "
+                            "enabled.",
                     default=False),
             BoolDef("useReferencedAovs",
                     label="Use Referenced AOVs",

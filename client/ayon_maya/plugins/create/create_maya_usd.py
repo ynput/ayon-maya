@@ -1,3 +1,5 @@
+import inspect
+
 from ayon_maya.api import plugin, lib
 from ayon_core.lib import (
     BoolDef,
@@ -16,7 +18,19 @@ class CreateMayaUsd(plugin.MayaCreator):
     product_base_type = "usd"
     product_type = product_base_type
     icon = "cubes"
-    description = "Create Maya USD Export"
+    description = "USD export of Maya scene content using Maya USD."
+    detailed_description = inspect.cleandoc("""
+        ### Maya USD
+
+        Exports the instance members to USD using the Maya USD plug-in.
+
+        Enable **Create asset hierarchy** to create a `{folder}/geo` root
+        that follows the USD asset structure guidelines. Selected nodes are
+        parented under its `geo` group.
+
+        Use **Job Context** to also export renderer specific data, like
+        Arnold materials.
+    """)
     cache = {}
 
     allow_animation = True
@@ -249,7 +263,7 @@ class CreateMayaUsdModel(CreateMayaUsd):
     product_base_type = "model"
     product_type = product_base_type
     icon = "cube"
-    description = "Create Model with Maya USD Export"
+    description = "Static model exported as USD using Maya USD."
 
     allow_animation = False
 

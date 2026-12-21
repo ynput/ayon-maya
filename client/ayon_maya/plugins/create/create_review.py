@@ -1,3 +1,5 @@
+import inspect
+
 from ayon_maya.api import (
     lib,
     plugin
@@ -8,15 +10,6 @@ from ayon_core.lib import (
     EnumDef
 )
 
-TRANSPARENCIES = [
-    "preset",
-    "simple",
-    "object sorting",
-    "weighted average",
-    "depth peeling",
-    "alpha cut"
-]
-
 
 class CreateReview(plugin.MayaCreator):
     """Playblast reviewable"""
@@ -26,6 +19,23 @@ class CreateReview(plugin.MayaCreator):
     product_base_type = "review"
     product_type = product_base_type
     icon = "video-camera"
+    description = "Viewport playblast for review."
+    detailed_description = inspect.cleandoc("""
+        ### Review
+
+        Playblasts the viewport and publishes it as a reviewable.
+
+        Add a camera and the geometry to show to the instance. With
+        **Isolate render members of instance** enabled only the members of
+        the instance are visible in the playblast.
+
+        To attach the review to another product, add that product's
+        instance set to this review instance. The playblast is then
+        published as the review of that product instead.
+
+        The playblast uses the capture preset from the project settings,
+        which can differ per task and product.
+    """)
 
     useMayaTimeline = True
     panZoom = False
@@ -86,7 +96,7 @@ class CreateReview(plugin.MayaCreator):
                     default=preset["ViewportOptions"]["imagePlane"]),
             EnumDef("transparency",
                     label="Transparency",
-                    items=TRANSPARENCIES),
+                    items=["preset", *lib.TRANSPARENCY_ALGORITHMS]),
             BoolDef("panZoom",
                     label="Enable camera pan/zoom",
                     default=preset["Generic"]["pan_zoom"]),

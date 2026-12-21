@@ -9,7 +9,6 @@ Requires:
     instance    -> families
 
     context     -> currentFile
-    context     -> user
 
 Provides:
     instance    -> label
@@ -23,8 +22,6 @@ Provides:
     instance    -> renderer
     instance    -> family
     instance    -> folderPath
-    instance    -> time
-    instance    -> author
     instance    -> source
     instance    -> expectedFiles
     instance    -> resolutionWidth
@@ -37,7 +34,6 @@ import os
 import platform
 
 import pyblish.api
-from ayon_core.lib import get_formatted_current_time
 from ayon_core.pipeline import KnownPublishError
 from ayon_maya.api import lib
 from ayon_maya.api.lib_renderproducts import (
@@ -259,10 +255,6 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
             "setMembers": layer._getLegacyNodeName(),  # legacy renderlayer
             "renderlayer": layer_name,
 
-            # todo: is `time` and `author` still needed?
-            "time": get_formatted_current_time(),
-            "author": context.data["user"],
-
             # Add source to allow tracing back to the scene from
             # which was submitted originally
             "source": filepath,
@@ -304,10 +296,18 @@ class CollectMayaRender(plugin.MayaInstancePlugin):
             self.log.debug(data["rrPathName"])
 
         if self.sync_workfile_version:
-            data["version"] = context.data["version"]
-            for _instance in context:
-                if _instance.data["productBaseType"] == "workfile":
-                    _instance.data["version"] = context.data["version"]
+            version = context.data.get("version")
+            if version is None:
+                self.log.warning(
+                    "Unable to sync workfile version because no context "
+                    "version was found. Make sure the workfile is saved "
+                    "with a version number in its name."
+                )
+            else:
+                data["version"] = version
+                for _instance in context:
+                    if _instance.data["productBaseType"] == "workfile":
+                        _instance.data["version"] = version
 
         # Define nice label
         label = "{0} ({1})".format(layer_name, instance.data["folderPath"])
