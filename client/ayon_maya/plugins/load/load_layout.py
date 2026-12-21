@@ -49,28 +49,35 @@ class LayoutLoader(plugin.Loader):
         context: dict
     ) -> dict[str, list[dict[str, dict]]]:
         """Fetch all representation contexts for all version ids in data
-        at once - as optimal query."""
-        version_ids = {
-            element.get("version")
-            for element in data
-        }
-        version_ids.discard(None)
-        if not version_ids:
-            return {}
+        at once per project - as optimal query.
+
+        Elements without a project name (older layouts) are looked up in
+        the project of the layout itself.
+        """
+        current_project_name: str = context["project"]["name"]
+        version_ids_by_project_name: dict[str, set[str]] = (
+            collections.defaultdict(set)
+        )
+        for element in data:
+            version_id = element.get("version")
+            if not version_id:
+                continue
+            project_name = element.get("project_name") or current_project_name
+            version_ids_by_project_name[project_name].add(version_id)
 
         output = collections.defaultdict(list)
-        project_name: str = context["project"]["name"]
-        repre_entities = ayon_api.get_representations(
-            project_name,
-            version_ids=version_ids
-        )
-        repre_contexts = get_representation_contexts(
-            project_name,
-            repre_entities
-        )
-        for repre_context in repre_contexts.values():
-            version_id = repre_context["version"]["id"]
-            output[version_id].append(repre_context)
+        for project_name, version_ids in version_ids_by_project_name.items():
+            repre_entities = ayon_api.get_representations(
+                project_name,
+                version_ids=version_ids
+            )
+            repre_contexts = get_representation_contexts(
+                project_name,
+                repre_entities
+            )
+            for repre_context in repre_contexts.values():
+                version_id = repre_context["version"]["id"]
+                output[version_id].append(repre_context)
         return dict(output)
 
     def get_container_root(self, container, element):

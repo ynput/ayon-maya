@@ -33,7 +33,7 @@ from . import lib
 from .lib import imprint, read, unlocked
 from .pipeline import containerise
 
-log = Logger.get_logger()
+log = Logger.get_logger(__name__)
 SETTINGS_CATEGORY = "maya"
 
 # Creator identifiers persisted before the OpenPype -> AYON rename. Instances
