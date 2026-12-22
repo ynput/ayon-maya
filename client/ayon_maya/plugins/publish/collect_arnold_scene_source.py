@@ -28,6 +28,14 @@ class CollectArnoldSceneSource(plugin.MayaInstancePlugin):
                 continue
             if set_member.endswith("proxy_SET"):
                 instance.data["proxy"] = self.get_hierarchy(members)
+            elif set_member.endswith("content_SET"):
+                in_instance = set(instance)
+                content = [
+                    node for node in self.get_hierarchy(members)
+                    if node not in in_instance
+                ]
+                instance.data["members"].extend(content)
+                instance.extend(content)
 
         # Use camera in object set if present else default to render globals
         # camera.
