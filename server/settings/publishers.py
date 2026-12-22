@@ -87,6 +87,22 @@ def extract_alembic_overrides_enum():
     ]
 
 
+def extract_alembic_families_enum():
+    return [
+        {"label": "Pointcache", "value": "pointcache"},
+        {"label": "Model", "value": "model.extract"},
+        {"label": "VRay Proxy (Alembic)", "value": "vrayproxy.alembic"},
+    ]
+
+
+def extract_gpu_cache_families_enum():
+    return [
+        {"label": "Model", "value": "model.extract"},
+        {"label": "Animation", "value": "animation"},
+        {"label": "Pointcache", "value": "pointcache"},
+    ]
+
+
 class BasicExtractorModel(BaseSettingsModel):
     enabled: bool = SettingsField(False, title="Enabled")
     optional: bool = SettingsField(False, title="Optional")
@@ -387,7 +403,9 @@ class ExtractProxyAlembicModel(BasicExtractorModel):
 class ExtractAlembicModel(BasicExtractorModel):
     families: list[str] = SettingsField(
         default_factory=list,
-        title="Families")
+        enum_resolver=extract_alembic_families_enum,
+        title="Families",
+    )
     eulerFilter: bool = SettingsField(
         False,
         title="Euler Filter",
@@ -917,7 +935,11 @@ class ExtractLookModel(BasicExtractorModel):
 
 
 class ExtractGPUCacheModel(BasicExtractorModel):
-    families: list[str] = SettingsField(default_factory=list, title="Families")
+    families: list[str] = SettingsField(
+        default_factory=list,
+        enum_resolver=extract_gpu_cache_families_enum,
+        title="Families",
+    )
     step: float = SettingsField(1.0, ge=1.0, title="Step")
     stepSave: int = SettingsField(1, ge=1, title="Step Save")
     optimize: bool = SettingsField(False, title="Optimize Hierarchy")
@@ -2113,7 +2135,7 @@ DEFAULT_PUBLISH_SETTINGS = {
         "optional": False,
         "active": True,
         "families": [
-            "model",
+            "model.extract",
             "animation",
             "pointcache"
         ],
@@ -2146,7 +2168,7 @@ DEFAULT_PUBLISH_SETTINGS = {
         "active": True,
         "families": [
             "pointcache",
-            "model",
+            "model.extract",
             "vrayproxy.alembic"
         ],
         "attr": "",
