@@ -90,14 +90,14 @@ def extract_alembic_overrides_enum():
 def extract_alembic_families_enum():
     return [
         {"label": "Pointcache", "value": "pointcache"},
-        {"label": "Model", "value": "mayaModel"},
+        {"label": "Model", "value": "model.extract"},
         {"label": "VRay Proxy (Alembic)", "value": "vrayproxy.alembic"},
     ]
 
 
 def extract_gpu_cache_families_enum():
     return [
-        {"label": "Model", "value": "mayaModel"},
+        {"label": "Model", "value": "model.extract"},
         {"label": "Animation", "value": "animation"},
         {"label": "Pointcache", "value": "pointcache"},
     ]
@@ -2135,7 +2135,7 @@ DEFAULT_PUBLISH_SETTINGS = {
         "optional": False,
         "active": True,
         "families": [
-            "mayaModel",
+            "model.extract",
             "animation",
             "pointcache"
         ],
@@ -2168,7 +2168,7 @@ DEFAULT_PUBLISH_SETTINGS = {
         "active": True,
         "families": [
             "pointcache",
-            "mayaModel",
+            "model.extract",
             "vrayproxy.alembic"
         ],
         "attr": "",

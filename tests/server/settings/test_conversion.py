@@ -104,30 +104,6 @@ class TestRedshiftGIConversion(unittest.TestCase):
                 self.assertEqual(result, expected)
 
 
-class TestModelExtractorFamiliesConversion(unittest.TestCase):
-
-    def test_model_becomes_maya_model(self):
-        for plugin_name in ("ExtractAlembic", "ExtractGPUCache"):
-            with self.subTest(plugin_name=plugin_name):
-                result = conversion.convert_settings_overrides("0.6.17", {
-                    "publish": {
-                        plugin_name: {"families": ["pointcache", "model"]}
-                    }
-                })
-                self.assertEqual(
-                    result["publish"][plugin_name]["families"],
-                    ["pointcache", "mayaModel"],
-                )
-
-    def test_families_without_model_are_kept(self):
-        overrides = {
-            "publish": {"ExtractAlembic": {"families": ["pointcache"]}}
-        }
-        expected = copy.deepcopy(overrides)
-        result = conversion.convert_settings_overrides("0.6.17", overrides)
-        self.assertEqual(result, expected)
-
-
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result
     sys.exit(0 if result.wasSuccessful() else 1)

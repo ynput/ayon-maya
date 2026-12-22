@@ -870,7 +870,7 @@ class ExtractMayaUsdModel(ExtractMayaUsd):
     """
 
     label = "Extract USD"
-    families = ["mayaModel"]
+    families = ["model.extract"]
 
     # Exposed in settings
     optional = True
