@@ -7,8 +7,6 @@ from ayon_core.lib import (
     EnumDef,
     NumberDef,
     TextDef,
-    UILabelDef,
-    UISeparatorDef,
 )
 from ayon_core.pipeline import KnownPublishError
 from ayon_core.pipeline.publish import OptionalPyblishPluginMixin
@@ -524,11 +522,6 @@ class ExtractAlembic(plugin.MayaExtractorPlugin,
             )
         })
 
-        defs.extend([
-            UISeparatorDef("sep_alembic_options"),
-            UILabelDef("Alembic Options"),
-        ])
-
         # The Arguments that can be modified by the Publisher
         overrides = set(cls.overrides)
         for key, value in override_defs.items():
@@ -536,10 +529,6 @@ class ExtractAlembic(plugin.MayaExtractorPlugin,
                 continue
 
             defs.append(value)
-
-        defs.append(
-            UISeparatorDef("sep_alembic_options_end")
-        )
 
         return defs
 
