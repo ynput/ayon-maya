@@ -112,6 +112,7 @@ class CreatePointCache(plugin.MayaCreator):
     product_base_type = "pointcache"
     product_type = product_base_type
     icon = "gears"
+    description = "Alembic cache of animated or deforming geometry."
     include_user_defined_attributes = False
 
     def read_instance_node(self, node):

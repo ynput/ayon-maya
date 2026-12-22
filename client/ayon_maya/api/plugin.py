@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 import ayon_api
 
-from ayon_core.lib import BoolDef, Logger, NumberDef
+from ayon_core.lib import BoolDef, Logger, NumberDef, TemplateUnsolved
 from ayon_core.pipeline import (
     AVALON_INSTANCE_ID,
     AYON_INSTANCE_ID,
@@ -20,7 +20,7 @@ from ayon_core.pipeline import (
     get_current_project_name,
     publish,
 )
-from ayon_core.pipeline.create import TaskNotSetError, TemplateFillError
+from ayon_core.pipeline.create import TaskNotSetError
 from ayon_core.pipeline.entity_uri import parse_ayon_entity_uri
 from ayon_core.pipeline.load import LoadError
 from ayon_core.settings import get_project_settings
@@ -564,7 +564,7 @@ class RenderlayerCreator(Creator, MayaCreatorBase):
                             product_type=data.get("productType"),
                         )
                         data["variant"] = layer.name()
-                    except (TaskNotSetError, TemplateFillError):
+                    except (TaskNotSetError, TemplateUnsolved):
                         self.log.warning(
                             "Unable to rename product '%s' to renderlayer "
                             "name '%s' because its folder or task is invalid.",

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Creator for Unreal Static Meshes."""
+import inspect
+
 from ayon_maya.api import plugin, lib
 from maya import cmds  # noqa
 
@@ -12,6 +14,17 @@ class CreateUnrealStaticMesh(plugin.MayaCreator):
     product_base_type = "staticMesh"
     product_type = product_base_type
     icon = "cube"
+    description = "Static mesh with collision meshes for Unreal Engine."
+    detailed_description = inspect.cleandoc("""
+        ### Unreal - Static Mesh
+
+        Publishes static geometry for Unreal Engine as FBX.
+
+        On creation the selected meshes are sorted into `geometry_SET` and
+        `collisions_SET`. Meshes whose name starts with one of the
+        collision prefixes from the project settings, like `UCX_`, become
+        collision meshes.
+    """)
 
     # Defined in settings
     collision_prefixes = []

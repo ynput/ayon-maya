@@ -1,3 +1,5 @@
+import inspect
+
 from maya import cmds
 
 from ayon_maya.api import (
@@ -20,6 +22,7 @@ class CreateArnoldSceneSource(plugin.MayaCreator):
     product_base_type = "ass"
     product_type = product_base_type
     icon = "cube"
+    description = "Arnold .ass export of geometry, shaders and lights."
     settings_name = "CreateAss"
 
     # File Type Specific Options
@@ -136,6 +139,17 @@ class CreateArnoldSceneSourceProxy(CreateArnoldSceneSource):
     product_base_type = "assProxy"
     product_type = product_base_type
     icon = "cube"
+    description = "Arnold .ass export with proxy geometry for the viewport."
+    detailed_description = inspect.cleandoc("""
+        ### Arnold Scene Source Proxy
+
+        Publishes the instance members as an Arnold Scene Source (`.ass`)
+        together with lightweight proxy geometry.
+
+        Put the render geometry in the instance set and the lightweight
+        viewport geometry in the `_proxy_SET`. When loaded, the proxy is
+        shown in the viewport while Arnold renders the full `.ass` content.
+    """)
 
     def create(self, product_name, instance_data, pre_create_data):
         instance = super(CreateArnoldSceneSource, self).create(

@@ -13,6 +13,7 @@ class CreateUnrealYetiCache(plugin.MayaCreator):
     product_base_type = "yeticacheUE"
     product_type = product_base_type
     icon = "pagelines"
+    description = "Yeti fur cache for Unreal Engine."
 
     def get_instance_attr_defs(self):
 

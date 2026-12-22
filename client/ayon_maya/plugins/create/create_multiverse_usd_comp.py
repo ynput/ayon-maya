@@ -14,6 +14,7 @@ class CreateMultiverseUsdComp(plugin.MayaCreator):
     product_base_type = "mvUsdComposition"
     product_type = product_base_type
     icon = "cubes"
+    description = "USD composition of Multiverse compounds."
 
     def get_instance_attr_defs(self):
 

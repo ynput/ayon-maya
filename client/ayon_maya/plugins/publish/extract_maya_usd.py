@@ -171,6 +171,7 @@ class ExtractMayaUsd(plugin.MayaExtractorPlugin,
 
     enabled = True
     label = "Extract Maya USD Asset"
+    section_label = "USD"
     families = ["mayaUsd"]
 
     # Settings

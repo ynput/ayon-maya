@@ -21,6 +21,7 @@ class ExtractMayaSceneRaw(plugin.MayaExtractorPlugin,
     """
 
     label = "Maya Scene (Raw)"
+    section_label = "Maya Scene"
     families = ["mayaAscii",
                 "mayaScene",
                 "setdress",
@@ -34,6 +35,7 @@ class ExtractMayaSceneRaw(plugin.MayaExtractorPlugin,
     @classmethod
     def get_attribute_defs(cls):
         return [
+            *super().get_attribute_defs(),
             BoolDef(
                 "preserve_references",
                 label="Preserve References",

@@ -1,3 +1,4 @@
+import inspect
 
 import ayon_api
 from maya import cmds  # noqa: F401
@@ -22,6 +23,18 @@ class CreateMultishotLayout(plugin.MayaCreator):
     product_base_type = "layout"
     product_type = product_base_type
     icon = "project-diagram"
+    description = "A Camera Sequencer shot and Layout for each shot folder."
+    detailed_description = inspect.cleandoc("""
+        ### Multi-shot Layout
+
+        Builds a Camera Sequencer edit from the shots in AYON and creates a
+        Layout instance for each shot.
+
+        Pick the **Shot Parent Folder** whose child shot folders to use.
+        Each shot is added to the sequencer at its `clipIn` and `clipOut`
+        range, and its Layout instance is created for the **Associated
+        Task Name**.
+    """)
 
     def get_pre_create_attr_defs(self):
         # Present artist with a list of parents of the current context
