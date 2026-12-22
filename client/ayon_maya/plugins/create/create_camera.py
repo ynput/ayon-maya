@@ -13,6 +13,7 @@ class CreateCamera(plugin.MayaCreator):
     product_base_type = "camera"
     product_type = product_base_type
     icon = "video-camera"
+    description = "A single baked camera."
 
     def get_instance_attr_defs(self):
 
@@ -36,3 +37,4 @@ class CreateCameraRig(plugin.MayaCreator):
     product_base_type = "camerarig"
     product_type = product_base_type
     icon = "video-camera"
+    description = "A camera together with its rig hierarchy."
