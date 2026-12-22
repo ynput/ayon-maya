@@ -100,6 +100,7 @@ class ExtractCameraMayaScene(plugin.MayaExtractorPlugin,
     """
 
     label = "Extract Camera (Maya Scene)"
+    section_label = "Camera"
     hosts = ["maya"]
     families = ["camera", "matchmove"]
     scene_type = "ma"
