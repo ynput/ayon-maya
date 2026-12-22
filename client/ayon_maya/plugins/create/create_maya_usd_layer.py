@@ -1,3 +1,5 @@
+import inspect
+
 from ayon_maya.api import plugin
 from ayon_core.lib import EnumDef
 
@@ -10,7 +12,17 @@ class CreateMayaUsdLayer(plugin.MayaCreator):
     product_base_type = "usd"
     product_type = product_base_type
     icon = "cubes"
-    description = "Create mayaUsdProxyShape layer export"
+    description = "A layer of a Maya USD proxy shape stage, published as is."
+    detailed_description = inspect.cleandoc("""
+        ### Maya USD Export Layer
+
+        Publishes a single layer of a `mayaUsdProxyShape` stage, including
+        any edits made to it in Maya.
+
+        Choose the proxy shape and layer with **Stage and Layer
+        Identifier**. The layer is exported as is; nothing else in the Maya
+        scene is included.
+    """)
 
     def get_publish_families(self):
         return ["usd", "mayaUsdLayer"]
