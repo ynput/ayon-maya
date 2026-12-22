@@ -64,7 +64,7 @@ class ExtractObj(plugin.MayaExtractorPlugin,
     """
     order = pyblish.api.ExtractorOrder
     label = "Extract OBJ"
-    families = ["model.extract"]
+    families = ["mayaModel"]
     optional = True
 
     # Default OBJ export options.

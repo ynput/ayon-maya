@@ -9,7 +9,7 @@ class CollectPointcacheVisibleOnly(plugin.MayaInstancePlugin):
     families = [
         "pointcache",
         "animation",
-        "model.extract",
+        "mayaModel",
         "vrayproxy.alembic"
     ]
     label = "Collect Pointcache Visible Only"

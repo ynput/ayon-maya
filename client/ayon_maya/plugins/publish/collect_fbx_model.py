@@ -10,7 +10,7 @@ class CollectFbxModel(plugin.MayaInstancePlugin,
 
     order = pyblish.api.CollectorOrder + 0.2
     label = "Collect Fbx Model"
-    families = ["model.extract"]
+    families = ["mayaModel"]
     optional = True
 
     def process(self, instance):

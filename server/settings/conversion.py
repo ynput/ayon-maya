@@ -39,8 +39,8 @@ def _convert_model_extractor_families(overrides):
 
         while "model" in families:
             families.remove("model")
-        if "model.extract" not in families:
-            families.append("model.extract")
+        if "mayaModel" not in families:
+            families.append("mayaModel")
 
 
 def _convert_use_cbid_workflow_0_6_15(overrides):

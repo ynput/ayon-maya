@@ -38,7 +38,7 @@ class ExtractAlembic(plugin.MayaExtractorPlugin,
 
     label = "Extract Pointcache (Alembic)"
     hosts = ["maya"]
-    families = ["pointcache", "model.extract", "vrayproxy.alembic"]
+    families = ["pointcache", "mayaModel", "vrayproxy.alembic"]
     targets = ["local", "remote"]
     optional = False
     # From settings
