@@ -10,7 +10,7 @@ class CollectMayaUsdFilterProperties(plugin.MayaInstancePlugin,
 
     order = pyblish.api.CollectorOrder
     label = "Maya USD Export Chaser: Filter Properties"
-    families = ["mayaUsd", "mayaUsd.filterProperties"]
+    families = ["mayaUsd"]
 
     default_filter = ""
 

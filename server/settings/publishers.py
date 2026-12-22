@@ -2253,7 +2253,7 @@ DEFAULT_PUBLISH_SETTINGS = {
     "ExtractMayaUsdModel": {
         "enabled": True,
         "optional": True,
-        "active": True,
+        "active": False,
     },
     "ExtractMayaUsdPointcache": {
         "enabled": True,

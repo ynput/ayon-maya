@@ -20,7 +20,7 @@ class CollectModelData(plugin.MayaInstancePlugin):
 
     order = pyblish.api.CollectorOrder + 0.2
     label = 'Collect Model Data'
-    families = ["model", "mayaUsd.model"]
+    families = ["model"]
 
     def process(self, instance):
         # Extract only current frame (override)
@@ -38,3 +38,6 @@ class CollectModelData(plugin.MayaInstancePlugin):
         instance.data["handleEnd"] = 0
         instance.data["frameStartHandle"] = frame
         instance.data["frameEndHandle"] = frame
+
+        # Export USD as static data, without a frame range
+        instance.data["exportAnimationData"] = False
