@@ -874,7 +874,7 @@ class ExtractMayaUsdModel(ExtractMayaUsd):
 
     # Exposed in settings
     optional = True
-    active = True
+    active = False
 
 
 class ExtractMayaUsdPointcache(ExtractMayaUsd):
