@@ -1,3 +1,5 @@
+import inspect
+
 from ayon_maya.api import (
     plugin,
     lib
@@ -17,6 +19,22 @@ class CreateLook(plugin.MayaCreator):
     product_type = product_base_type
 
     icon = "paint-brush"
+    description = "Shader assignments and textures for a model."
+    detailed_description = inspect.cleandoc("""
+        ### Look
+
+        Publishes the shaders assigned to the instance members, including
+        their textures. Add the geometry of the asset to the instance; the
+        shading networks assigned to it are collected automatically.
+
+        The look can later be applied to any loaded version of the asset
+        with the **Look Assigner**, which matches shapes by their AYON ids.
+        So publish the look from geometry that was loaded from the
+        published model.
+
+        Enable **MakeTX** to also generate `.tx` files for Arnold, or
+        **Convert textures to .rstex** for Redshift.
+    """)
 
     make_tx = True
     rs_tex = False
