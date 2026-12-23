@@ -28,9 +28,9 @@ from ayon_core.pipeline.create import CreateContext, TaskNotSetError
 from ayon_core.pipeline.entity_uri import parse_ayon_entity_uri
 from ayon_core.pipeline.load import (
     ContainerItem,
+    HostRecordLoadPlugin,
     LoadError,
     LoadItem,
-    LoadPlugin,
     RepresentationContext,
 )
 from ayon_core.settings import get_project_settings
@@ -41,7 +41,7 @@ from pyblish.api import ContextPlugin, InstancePlugin
 
 from . import lib
 from .lib import imprint, read, unlocked
-from .pipeline import containerise, ls, parse_container
+from .pipeline import containerise, parse_container
 
 log = Logger.get_logger(__name__)
 SETTINGS_CATEGORY = "maya"
@@ -1261,13 +1261,11 @@ class MayaLoader(LoaderPlugin):
     settings_category = SETTINGS_CATEGORY
 
 
-class MayaLoadPlugin(LoadPlugin):
+class MayaLoadPlugin(HostRecordLoadPlugin):
     """Base class for Maya load plugins.
 
-    A container is an AYON objectSet, identified by its name. The scene's
-        objectSets are listed once for all plugins, see
-        'collect_containers'. Each operation is one undo step, see
-        'operation_scope'.
+    A container is an AYON objectSet, identified by its name. Each
+        operation is one undo step, see 'operation_scope'.
     """
     skip_discovery = True
     settings_category = SETTINGS_CATEGORY
@@ -1276,38 +1274,6 @@ class MayaLoadPlugin(LoadPlugin):
         super().apply_settings(project_settings)
         self.project_settings = project_settings
         self.load_settings = project_settings["maya"]["load"]
-
-    def collect_containers(self) -> list[ContainerItem]:
-        data = self.load_context.collection_shared_data
-        records_by_loader = data.get("maya_containers")
-        if records_by_loader is None:
-            records_by_loader = collections.defaultdict(list)
-            for record in ls():
-                records_by_loader[record.get("loader")].append(record)
-            data["maya_containers"] = records_by_loader
-        return [
-            self.container_from_record(record)
-            for record in records_by_loader.get(self.identifier, [])
-        ]
-
-    def container_from_record(self, record: dict[str, Any]) -> ContainerItem:
-        """Container of an objectSet, as 'parse_container' reads it.
-
-        The record is kept as 'host_record' for inventory actions.
-        """
-        return ContainerItem(
-            load_plugin_identifier=self.identifier,
-            scene_identifier=record["objectName"],
-            project_name=(
-                record.get("project_name")
-                or self.load_context.get_project_name()
-            ),
-            representation_id=record["representation"],
-            label=record["name"],
-            namespace=record["namespace"],
-            version_locked=bool(record.get("version_locked")),
-            transient_data={"host_record": record},
-        )
 
     @contextlib.contextmanager
     def operation_scope(self, operation: str):
