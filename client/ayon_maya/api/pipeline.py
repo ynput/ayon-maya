@@ -536,6 +536,8 @@ def parse_container(container):
 
     # Append transient data
     data["objectName"] = container
+    # Container sets are hidden in the outliner, users know the namespace
+    data["label"] = data["namespace"]
 
     return data
 
