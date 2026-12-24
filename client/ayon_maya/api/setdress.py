@@ -10,10 +10,13 @@ import ayon_api
 from maya import cmds
 
 from ayon_core.pipeline import (
+    discover_loader_plugins,
+    loaders_from_representation,
+    load_container,
+    update_container,
+    remove_container,
     get_current_project_name,
-    registered_host,
 )
-from ayon_core.pipeline.load import LoadContext
 from ayon_maya.api.lib import (
     matrix_equals,
     unique_namespace,
@@ -128,12 +131,18 @@ def load_package(filepath, name, namespace=None):
     root = "{}:{}".format(namespace, name)
 
     containers = []
-    load_context = LoadContext(registered_host())
+    all_loaders = discover_loader_plugins()
     for representation_id, instances in data.items():
+
+        # Find the compatible loaders
+        loaders = loaders_from_representation(
+            all_loaders, representation_id
+        )
+
         for instance in instances:
             container = _add(instance=instance,
                              representation_id=representation_id,
-                             load_context=load_context,
+                             loaders=loaders,
                              namespace=namespace,
                              root=root)
             containers.append(container)
@@ -154,13 +163,13 @@ def load_package(filepath, name, namespace=None):
     return containers + hierarchy
 
 
-def _add(instance, representation_id, load_context, namespace, root="|"):
+def _add(instance, representation_id, loaders, namespace, root="|"):
     """Add an item from the package
 
     Args:
         instance (dict):
         representation_id (str):
-        load_context (LoadContext):
+        loaders (list):
         namespace (str):
 
     Returns:
@@ -171,21 +180,21 @@ def _add(instance, representation_id, load_context, namespace, root="|"):
     # Process within the namespace
     with namespaced(namespace, new=False) as namespace:
 
-        if load_context.get_plugin(instance["loader"]) is None:
+        # Get the used loader
+        Loader = next((x for x in loaders if
+                       x.__name__ == instance['loader']),
+                      None)
+
+        if Loader is None:
             log.warning("Loader is missing: %s. Skipping %s",
                         instance['loader'], instance)
             raise RuntimeError("Loader is missing.")
 
-        item_result = load_context.load_representations(
-            instance["loader"], [representation_id]
-        ).items[0]
-        if not item_result.success:
-            raise RuntimeError(item_result.error)
-        if item_result.containers:
-            container = item_result.containers[0].scene_identifier
-        else:
-            # Legacy loaders return their container node
-            container = item_result.legacy_result
+        container = load_container(
+            Loader,
+            representation_id,
+            namespace=instance['namespace']
+        )
 
         # Get the root from the loaded container
         loaded_root = get_container_transforms({"objectName": container},
@@ -382,12 +391,6 @@ def update_scene(set_container, containers, current_data, new_data, new_file):
 
     set_namespace = set_container['namespace']
     project_name = get_current_project_name()
-    load_context = LoadContext(registered_host())
-
-    def remove_container(container):
-        load_context.remove_containers(
-            [load_context.get_container_by_id(container["objectName"])]
-        )
 
     # Update the setdress hierarchy alembic
     set_root = get_container_transforms(set_container, root=True)
@@ -532,13 +535,16 @@ def update_scene(set_container, containers, current_data, new_data, new_file):
             continue
 
         new_version = new_parents.version["version"]
-        load_context.update_containers(
-            [load_context.get_container_by_id(container["objectName"])],
-            [new_version],
-        )
+        update_container(container, version=new_version)
 
     # Add new assets
+    all_loaders = discover_loader_plugins()
     for representation_id, instances in new_data.items():
+
+        # Find the compatible loaders
+        loaders = loaders_from_representation(
+            all_loaders, representation_id
+        )
         for instance in instances:
 
             # Already processed in update functionality
@@ -547,7 +553,7 @@ def update_scene(set_container, containers, current_data, new_data, new_file):
 
             container = _add(instance=instance,
                              representation_id=representation_id,
-                             load_context=load_context,
+                             loaders=loaders,
                              namespace=set_container['namespace'],
                              root=set_root)
 
