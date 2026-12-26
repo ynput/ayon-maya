@@ -47,49 +47,82 @@ class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
         if not id_required_nodes:
             return
 
+        folder_id_by_node = cls.get_folder_id_by_node(id_required_nodes)
+
         # check ids against database ids
-        folder_ids = cls.get_project_folder_ids(context=instance.context)
+        existing_folder_ids = cls.get_existing_folder_ids(
+            instance.context, set(folder_id_by_node.values())
+        )
 
-        # Get all asset IDs
         invalid = []
-        for node in id_required_nodes:
-            cb_id = lib.get_id(node)
-
-            # Ignore nodes without id, those are validated elsewhere
-            if not cb_id:
-                continue
-
-            folder_id = cb_id.split(":", 1)[0]
-            if folder_id not in folder_ids:
+        for node, folder_id in folder_id_by_node.items():
+            if folder_id not in existing_folder_ids:
                 cls.log.error("`%s` has unassociated folder id" % node)
                 invalid.append(node)
 
         return invalid
 
+    @staticmethod
+    def get_folder_id_by_node(nodes):
+        """Return the folder id stored in the `cbId` of each node.
+
+        Nodes without id are ignored, those are validated elsewhere.
+
+        Arguments:
+            nodes (Iterable[str]): Node names.
+
+        Returns:
+            dict[str, str]: Folder id by node name.
+
+        """
+        folder_id_by_node = {}
+        for node in nodes:
+            cb_id = lib.get_id(node)
+            if cb_id:
+                folder_id_by_node[node] = cb_id.split(":", 1)[0]
+        return folder_id_by_node
+
     @classmethod
-    def get_project_folder_ids(cls, context):
-        """Return all folder ids in the current project.
+    def get_existing_folder_ids(cls, context, folder_ids):
+        """Return the folder ids that exist in the current project.
 
         Arguments:
             context (pyblish.api.Context): The publish context.
+            folder_ids (set[str]): Folder ids to check.
 
         Returns:
-            set[str]: All folder ids in the current project.
+            set[str]: Checked folder ids that exist in the current project.
 
         """
-        # We query the database only for the first instance instead of
-        # per instance by storing a cache in the context
-        key = "__cache_project_folder_ids"
-        if key in context.data:
-            return context.data[key]
+        checked, existing = context.data.setdefault(
+            "__cache_checked_folder_ids", (set(), set())
+        )
+        if folder_ids <= checked:
+            return existing
 
-        # check ids against database
-        project_name = context.data["projectName"]
-        folder_entities = ayon_api.get_folders(project_name, fields={"id"})
+        # Check the ids of all instances together, to query the database
+        # once instead of per instance
+        nodes = {node for instance in context for node in instance}
+        id_required_nodes = lib.get_id_required_nodes(referenced_nodes=False,
+                                                      nodes=list(nodes))
+        folder_ids = folder_ids.union(
+            cls.get_folder_id_by_node(id_required_nodes).values()
+        ) - checked
+        checked.update(folder_ids)
+
+        # The query fails on ids that are not a valid UUID, like legacy
+        # OpenPype ids. Those never exist in the project.
         folder_ids = {
-            folder_entity["id"]
-            for folder_entity in folder_entities
+            folder_id for folder_id in folder_ids
+            if lib.is_valid_uuid(folder_id)
         }
-
-        context.data[key] = folder_ids
-        return folder_ids
+        if folder_ids:
+            existing.update(
+                folder_entity["id"]
+                for folder_entity in ayon_api.get_folders(
+                    context.data["projectName"],
+                    folder_ids=folder_ids,
+                    fields={"id"}
+                )
+            )
+        return existing

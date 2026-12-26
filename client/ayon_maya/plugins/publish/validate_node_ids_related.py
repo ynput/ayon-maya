@@ -1,5 +1,4 @@
 import inspect
-import uuid
 from collections import defaultdict
 
 import ayon_maya.api.action
@@ -11,15 +10,6 @@ from ayon_core.pipeline.publish import (
 )
 from ayon_maya.api import lib
 from ayon_maya.api import plugin
-
-
-def is_valid_uuid(value) -> bool:
-    """Return whether value is a valid UUID"""
-    try:
-        uuid.UUID(value)
-    except ValueError:
-        return False
-    return True
 
 
 class ValidateNodeIDsRelated(plugin.CbIdValidatorMixin,
@@ -81,7 +71,7 @@ class ValidateNodeIDsRelated(plugin.CbIdValidatorMixin,
             # Remove folder ids that are not valid UUID identifiers, these
             # may be legacy OpenPype ids
             other_folder_ids = {folder_id for folder_id in other_folder_ids
-                                if is_valid_uuid(folder_id)}
+                                if lib.is_valid_uuid(folder_id)}
             if not other_folder_ids:
                 return invalid
 
