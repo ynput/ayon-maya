@@ -323,7 +323,7 @@ class ReferenceLoader(plugin.ReferenceLoader):
         object_sets = cmds.ls(object_sets, type="objectSet")
         for object_set in object_sets:
             # Only consider locked object sets
-            locked = cmds.lockNode(object_set, query=True)
+            locked = cmds.lockNode(object_set, query=True)[0]
             if not locked:
                 continue
 
@@ -333,6 +333,8 @@ class ReferenceLoader(plugin.ReferenceLoader):
 
             # Then only here confirm whether this is an animation instance, if so
             # then we will want to auto-remove the instance
+            if not cmds.attributeQuery("id", node=object_set, exists=True):
+                continue
             if get_creator_identifier(object_set) == "io.openpype.creators.maya.animation":
                 cmds.lockNode(object_set, lock=False)
                 cmds.delete(object_set)
