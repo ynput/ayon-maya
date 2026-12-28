@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Creator plugin for creating workfiles."""
 from ayon_core.pipeline import CreatedInstance, AutoCreator
-from ayon_maya.api import plugin
+from ayon_maya.api import lib, plugin
 from maya import cmds
 
 
 class CreateWorkfile(plugin.MayaCreatorBase, AutoCreator):
     """Workfile auto-creator."""
-    identifier = "io.openpype.creators.maya.workfile"
+    identifier = "io.ayon.creators.maya.workfile"
     label = "Workfile"
     product_base_type = "workfile"
     product_type = product_base_type
@@ -58,8 +58,8 @@ class CreateWorkfile(plugin.MayaCreatorBase, AutoCreator):
             )
             self._add_instance_to_context(current_instance)
         elif (
-            current_instance["folderPath"] != folder_path
-            or current_instance["task"] != task_name
+            current_instance.get("folderPath") != folder_path
+            or current_instance.get("task") != task_name
         ):
             # Update instance context if is not the same
             product_name = self.get_product_name(
@@ -84,8 +84,22 @@ class CreateWorkfile(plugin.MayaCreatorBase, AutoCreator):
         cached_instances = (
             self.collection_shared_data["maya_cached_instance_data"]
         )
-        for node in cached_instances.get(self.identifier, []):
+        nodes = list(cached_instances.get(self.identifier, []))
+        if not nodes:
+            # Reuse legacy workfile instances (OpenPype or pre-creator-id
+            # Avalon sets) so the AutoCreator migrates the existing workfile
+            # node in place instead of creating a duplicate `workfileMain1`.
+            legacy_id = "io.openpype.creators.maya.workfile"
+            nodes.extend(cached_instances.get(legacy_id, []))
+            if not nodes:
+                cached_legacy = self.collection_shared_data.get(
+                    "maya_cached_legacy_instances", {}
+                )
+                nodes.extend(cached_legacy.get(self.product_base_type, []))
+
+        for node in nodes:
             node_data = self.read_instance_node(node)
+            node_data["creator_identifier"] = self.identifier
 
             created_instance = CreatedInstance.from_existing(node_data, self)
             self._add_instance_to_context(created_instance)
@@ -97,12 +111,13 @@ class CreateWorkfile(plugin.MayaCreatorBase, AutoCreator):
         for created_inst, _changes in update_list:
             data = created_inst.data_to_store()
             node = data.get("instance_node")
-            if not node:
+            if not node or not cmds.objExists(node):
                 node = self.create_node()
                 created_inst["instance_node"] = node
                 data = created_inst.data_to_store()
 
-            self.imprint_instance_node(node, data)
+            with lib.unlocked(node):
+                self.imprint_instance_node(node, data)
 
     def create_node(self):
         node = cmds.sets(empty=True, name="workfileMain")
