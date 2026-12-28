@@ -31,6 +31,15 @@ class CreateRig(plugin.MayaCreator):
         which caches the geometry in `out_SET`.
     """)
 
+    # Publish a USD layer that embeds the rig as Maya reference, to
+    # contribute the rig to the USD asset.
+    usd_contribution = False
+
+    def get_publish_families(self):
+        if self.usd_contribution:
+            return ["usd"]
+        return []
+
     def create(self, product_name, instance_data, pre_create_data):
 
         instance = super(CreateRig, self).create(product_name,
