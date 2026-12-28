@@ -871,16 +871,11 @@ class ExtractMayaUsdModel(ExtractMayaUsd):
     """
 
     label = "Extract USD"
-    families = ["model"]
+    families = ["model.extract"]
 
     # Exposed in settings
     optional = True
     active = False
-
-    def process(self, instance):
-        # TODO: Fix this without changing instance data
-        instance.data["exportAnimationData"] = False
-        super().process(instance)
 
 
 class ExtractMayaUsdPointcache(ExtractMayaUsd):
