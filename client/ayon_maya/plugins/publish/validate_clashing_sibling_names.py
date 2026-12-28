@@ -1,7 +1,7 @@
 from collections import defaultdict
 import inspect
-
 import pyblish.api
+
 from ayon_core.pipeline.publish import (
     OptionalPyblishPluginMixin,
     PublishValidationError,
@@ -32,17 +32,39 @@ def remove_namespace(path: str) -> str:
 
 class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
                                    OptionalPyblishPluginMixin):
-    """Validate siblings have unique names when namespaces are stripped."""
+    """Validate siblings have unique names without namespaces."""
 
     order = ValidateContentsOrder
-    families = ["pointcache", "animation", "usd"]
+    # Families that can be published as an Alembic cache which is loaded
+    # through the reference loader. `model` and `vrayproxy.alembic` are
+    # extracted by `ExtractAlembic`, `usd` by the Maya USD extractors.
+    # Proxy `proxyAbc` caches are excluded because they are loaded through
+    # the Redshift/V-Ray proxy plug-ins instead of a reference, and camera
+    # Alembic (`ExtractCameraAlembic`) is not covered yet.
+    families = [
+        "pointcache",
+        "animation",
+        "model",
+        "vrayproxy.alembic",
+        "usd",
+    ]
     label = "Validate clashing sibling names"
     actions = [ayon_maya.api.action.SelectInvalidAction]
 
+    alembic_extractors = (
+        "ExtractAlembic",
+        "ExtractAnimation",
+    )
+    usd_extractors = (
+        "ExtractMayaUsd",
+        "ExtractMayaUsdPointcache",
+        "ExtractMayaUsdAnim",
+    )
+
     @staticmethod
     def get_invalid(instance):
-        """Return all nodes that have non-unique names with siblings when
-        namespaces are stripped.
+        """Return all nodes that have non-unique names with siblings without
+        their namespaces.
 
         Returns:
             list[str]: Non-unique siblings
@@ -77,7 +99,7 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
                            " (has no publish attributes)")
             return
 
-        if not self.is_strip_namespaces_enabled(instance):
+        if not self.requires_unique_sibling_names(instance):
             return
 
         invalid = self.get_invalid(instance)
@@ -86,90 +108,119 @@ class ValidateClashingSiblingNames(plugin.MayaInstancePlugin,
             report_list = "\n".join(f"- {node}" for node in sorted(invalid))
 
             raise PublishValidationError(
-                "With stripped namespaces there are conflicting sibling names "
+                "With namespaces removed there are conflicting sibling names "
                 "that are not unique:\n"
                 f"{report_list}",
                 description=self.get_description())
 
-    def is_strip_namespaces_enabled(self, instance) -> bool:
-        """Return whether any extractor is enabled for instance that has
-        `stripNamespaces` enabled."""
-        # TODO: Preferably there would be a better way to detect whether the
-        #   flag was enabled or not.
+    def requires_unique_sibling_names(self, instance) -> bool:
+        """Return whether unique sibling names are required for instance.
 
-        plugins = instance.context.data["create_context"].publish_plugins
-        plugins_by_name = {plugin.__name__: plugin for plugin in plugins}
+        An Alembic cache always requires unique sibling names, a USD
+        export only when it strips namespaces.
 
-        def _is_plugin_active(plugin_name: str) -> bool:
-            """Return whether plugin is active for instance"""
-            # Check if Plug-in is found
-            plugin = plugins_by_name.get(plugin_name)
-            if not plugin:
-                self.log.debug(f"Plugin {plugin_name} not found. "
-                               "It may be disabled in settings")
-                return False
+        Nodes inside a referenced Alembic cache are read-only, so names
+        can not be corrected after loading. On top of that the Alembic
+        importer discards the namespaces stored in the cache and Maya
+        renumbers clashing sibling names in load order. Therefore the
+        loaded names are the namespace-stripped names whether or not the
+        export stripped namespaces, and a clash leads to unstable node
+        names between updates (see ayon-maya#47).
 
-            # Check if plug-in is globally enabled
-            if not getattr(plugin, "enabled", True):
-                self.log.debug(f"Plugin {plugin_name} is disabled. "
-                               "It is disabled in settings")
-                return False
+        USD prim names never carry Maya namespaces, so a clash there can
+        only occur when the export strips namespaces.
 
-            # Check if optional state has active state set to False
-            publish_attributes = instance.data["publish_attributes"]
-            default_active = getattr(plugin, "active", True)
-            active_for_instance = publish_attributes.get(
-                plugin_name, {}).get("active", default_active)
-            if not active_for_instance:
-                self.log.debug(
-                  f"Plugin {plugin_name} is disabled for this instance.")
-                return False
+        Args:
+            instance (Instance): The pyblish instance.
 
-            # Check if the instance, according to pyblish is a match for the
-            # plug-in. This may e.g. be excluded due to different families
-            # or matching algorithm (e.g. ExtractMultiverseUsdAnim uses
-            # `pyblish.api.Subset`
-            if not pyblish.api.instances_by_plugin([instance], plugin):
-                self.log.debug(
-                    f"Plugin {plugin_name} does not match for this instance.")
-                return False
+        Returns:
+            bool: Whether unique sibling names are required.
+        """
+        publish_attributes = instance.data.get("publish_attributes", {})
+        publish_plugins = (
+            instance.context.data["create_context"].publish_plugins
+        )
+        plugins_by_name = {
+            plugin.__name__: plugin for plugin in publish_plugins
+        }
 
-            return True
+        for plugin_name in self.alembic_extractors:
+            if self._get_active_extractor(
+                instance, plugins_by_name,
+                publish_attributes, plugin_name
+            ):
+                return True
 
-        for plugin_name in [
-            "ExtractAlembic",               # pointcache
-            "ExtractAnimation",             # animation
-            "ExtractMayaUsd",               # usd
-            "ExtractMayaUsdPointcache",     # pointcache
-            "ExtractMayaUsdAnim",           # animation
-        ]:
-            if _is_plugin_active(plugin_name):
-                plugin = plugins_by_name[plugin_name]
+        for plugin_name in self.usd_extractors:
+            extractor = self._get_active_extractor(
+                instance, plugins_by_name,
+                publish_attributes, plugin_name
+            )
+            if extractor and self._strips_namespaces(
+                publish_attributes, plugin_name, extractor
+            ):
+                return True
 
-                # Use the value from the instance publish attributes
-                publish_attributes = instance.data["publish_attributes"]
-                strip_namespaces = publish_attributes.get(
-                    plugin_name, {}).get("stripNamespaces")
-                if strip_namespaces:
-                    return True
-
-                # Find some default on the plugin class, if any
-                default = getattr(plugin, "stripNamespaces", False)
-                if default:
-                    self.log.debug(
-                        f"{plugin_name} has strip namespaces enabled as "
-                        "default value.")
-                    return True
         return False
+
+    def _strips_namespaces(
+        self, publish_attributes, plugin_name, extractor
+    ) -> bool:
+        """Return whether the extractor strips namespaces on export.
+
+        Args:
+            publish_attributes (dict): Instance publish attributes.
+            plugin_name (str): Name of the extractor plug-in.
+            extractor (type): The extractor plug-in class.
+
+        Returns:
+            bool: Whether namespaces are stripped.
+        """
+        plugin_attributes = publish_attributes.get(plugin_name, {})
+        default = getattr(extractor, "stripNamespaces", False)
+        return plugin_attributes.get("stripNamespaces", default)
+
+    def _get_active_extractor(
+        self, instance, plugins_by_name, publish_attributes, plugin_name
+    ):
+        """Return the plug-in if it is active for the instance, else None."""
+        plugin = plugins_by_name.get(plugin_name)
+        if not plugin:
+            self.log.debug(f"Plugin {plugin_name} not found. "
+                           "It may be disabled in settings")
+            return None
+
+        if not pyblish.api.instances_by_plugin([instance], plugin):
+            self.log.debug(
+                f"Plugin {plugin_name} does not match for this instance.")
+            return None
+
+        # Check if plug-in is globally enabled
+        if not getattr(plugin, "enabled", True):
+            self.log.debug(f"Plugin {plugin_name} is disabled. "
+                           "It is disabled in settings")
+            return None
+
+        # Check per-instance active state for optional plug-ins
+        default_active = getattr(plugin, "active", True)
+        active_for_instance = publish_attributes.get(
+            plugin_name, {}
+        ).get("active", default_active)
+        if not active_for_instance:
+            self.log.debug(
+                f"Plugin {plugin_name} is disabled for this instance.")
+            return None
+
+        return plugin
 
     def get_description(self):
         return inspect.cleandoc("""
             ### Clashing sibling names with stripped namespaces
-            
-            The export has **strip namespaces** enabled but a conflict on 
+
+            The export has **strip namespaces** enabled but a conflict on
             sibling names are found where, without namespaces, they do not have
             unique names and can not be exported.
-            
+
             To resolve this, either export with 'strip namespaces' disabled or
             reorder the hierarchy so that nodes sharing the parent do not have
             the same name.
