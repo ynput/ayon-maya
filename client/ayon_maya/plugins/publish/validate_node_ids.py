@@ -8,6 +8,33 @@ import ayon_maya.api.action
 from ayon_maya.api import lib
 from ayon_maya.api import plugin
 
+CACHE_KEY = "__cache_nodes_without_id"
+
+
+class SelectNodesWithoutIdAction(ayon_maya.api.action.SelectInvalidAction):
+
+    def process(self, context, plugin):
+        # Ids may have changed since validating, e.g. by another repair
+        context.data.pop(CACHE_KEY, None)
+        super().process(context, plugin)
+
+
+class GenerateMissingIdsAction(
+    ayon_maya.api.action.GenerateUUIDsOnInvalidAction
+):
+
+    def process(self, context, plugin):
+        # Ids may have changed since validating, e.g. by another repair
+        context.data.pop(CACHE_KEY, None)
+        super().process(context, plugin)
+
+    def _update_id_attribute(self, instance, nodes):
+        super()._update_id_attribute(instance, nodes)
+        # Avoid regenerating again for other instances with the same nodes
+        ValidateNodeIDs.get_invalid_nodes(
+            instance.context
+        ).difference_update(nodes)
+
 
 class ValidateNodeIDs(plugin.CbIdValidatorMixin,
                       plugin.MayaInstancePlugin):
@@ -30,8 +57,7 @@ class ValidateNodeIDs(plugin.CbIdValidatorMixin,
         "yetiRig",
     ]
 
-    actions = [ayon_maya.api.action.SelectInvalidAction,
-               ayon_maya.api.action.GenerateUUIDsOnInvalidAction]
+    actions = [SelectNodesWithoutIdAction, GenerateMissingIdsAction]
 
     def process(self, instance):
         """Process all meshes"""
@@ -57,12 +83,31 @@ class ValidateNodeIDs(plugin.CbIdValidatorMixin,
     @classmethod
     def get_invalid(cls, instance):
         """Return the member nodes that are invalid"""
+        return list(
+            cls.get_invalid_nodes(instance.context).intersection(instance)
+        )
 
-        # We do want to check the referenced nodes as it might be
-        # part of the end product.
-        id_nodes = lib.get_id_required_nodes(referenced_nodes=True,
-                                             nodes=instance[:],
-                                             # Exclude those with already
-                                             # existing ids
-                                             existing_ids=False)
-        return list(id_nodes)
+    @classmethod
+    def get_invalid_nodes(cls, context):
+        """Return the member nodes of all instances that are invalid.
+
+        This iterates the whole scene, so the result is cached to do so once
+        per publish instead of per instance.
+
+        Arguments:
+            context (pyblish.api.Context): The publish context.
+
+        Returns:
+            set[str]: Long names of the nodes without id.
+
+        """
+        if CACHE_KEY not in context.data:
+            # We do want to check the referenced nodes as it might be
+            # part of the end product.
+            context.data[CACHE_KEY] = lib.get_id_required_nodes(
+                referenced_nodes=True,
+                nodes=list(set().union(*context)),
+                # Exclude those with already existing ids
+                existing_ids=False
+            )
+        return context.data[CACHE_KEY]
