@@ -102,11 +102,12 @@ class ValidateNodeIDs(plugin.CbIdValidatorMixin,
 
         """
         if CACHE_KEY not in context.data:
+            members = {node for instance in context for node in instance}
             # We do want to check the referenced nodes as it might be
             # part of the end product.
             context.data[CACHE_KEY] = lib.get_id_required_nodes(
                 referenced_nodes=True,
-                nodes=list(set().union(*context)),
+                nodes=list(members),
                 # Exclude those with already existing ids
                 existing_ids=False
             )
