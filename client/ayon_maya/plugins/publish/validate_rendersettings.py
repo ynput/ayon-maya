@@ -412,7 +412,25 @@ class ValidateRenderSettings(plugin.MayaInstancePlugin,
             if renderer != "renderman":
                 prefix_attr = RenderSettings.get_image_prefix_attr(renderer)
                 fname_prefix = default_prefix
-                cmds.setAttr(prefix_attr, fname_prefix, type="string")
+                reset_prefix = True
+                if renderer == "redshift":
+                    # Only reset the global prefix when it fails validation.
+                    # A custom but valid prefix (e.g. one containing <Camera>)
+                    # must be kept when repair only fixes Redshift AOV settings.
+                    current_prefix = cmds.getAttr(prefix_attr) or ""
+                    cameras = instance.data.get("cameras", [])
+                    reset_prefix = (
+                        not re.search(cls.R_LAYER_TOKEN, current_prefix)
+                        or bool(re.search(cls.R_AOV_TOKEN, current_prefix))
+                        or (
+                            len(cameras) > 1
+                            and not re.search(
+                                cls.R_CAMERA_TOKEN, current_prefix
+                            )
+                        )
+                    )
+                if reset_prefix:
+                    cmds.setAttr(prefix_attr, fname_prefix, type="string")
 
                 # Repair padding
                 padding_attr = RenderSettings.get_padding_attr(renderer)
