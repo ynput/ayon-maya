@@ -1676,6 +1676,15 @@ def get_id(node):
         return
 
 
+def is_valid_uuid(value) -> bool:
+    """Return whether value is a valid UUID"""
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
 def generate_ids(nodes, folder_id=None):
     """Returns new unique ids for the given nodes.
 
