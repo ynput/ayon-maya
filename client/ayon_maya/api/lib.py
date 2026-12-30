@@ -4520,6 +4520,8 @@ def get_creator_identifier(node: str) -> str | None:
     Returns:
         str | None: The creator identifier of the instance or None if not found.
     """
+    if not cmds.attributeQuery("id", node=node, exists=True):
+        return None
     if get_attribute(f"{node}.id") not in {
         AYON_INSTANCE_ID, AVALON_INSTANCE_ID
     }:
