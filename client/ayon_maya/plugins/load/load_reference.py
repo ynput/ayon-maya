@@ -323,7 +323,7 @@ class ReferenceLoader(plugin.ReferenceLoader):
         object_sets = cmds.ls(object_sets, type="objectSet")
         for object_set in object_sets:
             # Only consider locked object sets
-            locked = cmds.lockNode(object_set, query=True)
+            locked = cmds.lockNode(object_set, query=True)[0]
             if not locked:
                 continue
 
