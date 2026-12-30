@@ -38,15 +38,7 @@ class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
 
     @classmethod
     def get_invalid(cls, instance):
-        id_required_nodes = lib.get_id_required_nodes(referenced_nodes=False,
-                                                      nodes=instance[:])
-        nodes_by_folder_id = defaultdict(list)
-        for node in id_required_nodes:
-            cb_id = lib.get_id(node)
-            # Ignore nodes without id, those are validated elsewhere
-            if cb_id:
-                nodes_by_folder_id[cb_id.split(":", 1)[0]].append(node)
-
+        nodes_by_folder_id = cls.get_nodes_by_folder_id(instance[:])
         folder_ids_exist = cls.get_folder_ids_exist(
             instance.context, set(nodes_by_folder_id)
         )
@@ -60,12 +52,25 @@ class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
 
         return invalid
 
+    @staticmethod
+    def get_nodes_by_folder_id(nodes):
+        """Return the nodes that require an id by the folder id they have."""
+        nodes_by_folder_id = defaultdict(list)
+        for node in lib.get_id_required_nodes(referenced_nodes=False,
+                                              nodes=nodes):
+            cb_id = lib.get_id(node)
+            # Ignore nodes without id, those are validated elsewhere
+            if cb_id:
+                nodes_by_folder_id[cb_id.split(":", 1)[0]].append(node)
+        return nodes_by_folder_id
+
     @classmethod
     def get_folder_ids_exist(cls, context, folder_ids):
         """Return whether the folder ids exist in the current project.
 
-        The result is cached in the context, so that only the folder ids not
-        used by a previous instance are queried.
+        The result is cached in the context. If any of the folder ids is not
+        known yet then the unknown folder ids of all instances are queried, so
+        that it takes a single query instead of one per instance.
 
         Arguments:
             context (pyblish.api.Context): The publish context.
@@ -76,8 +81,23 @@ class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
                 include more than the given folder ids.
 
         """
-        exists = context.data.setdefault("__cache_folder_ids_exist", {})
-        new_folder_ids = folder_ids.difference(exists)
+        key = "__cache_folder_ids_exist"
+        if key not in context.data:
+            # The folders that are published to are already known to exist
+            context.data[key] = {
+                item.data["folderEntity"]["id"]: True
+                for item in (context, *context)
+                if item.data.get("folderEntity")
+            }
+
+        exists = context.data[key]
+        if folder_ids.issubset(exists):
+            return exists
+
+        all_nodes = {node for instance in context for node in instance}
+        new_folder_ids = set(
+            cls.get_nodes_by_folder_id(all_nodes)
+        ).difference(exists)
         exists.update(dict.fromkeys(new_folder_ids, False))
 
         # The query fails on ids that are not a valid UUID, like legacy
