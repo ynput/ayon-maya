@@ -1,6 +1,7 @@
 import os
 import shutil
 
+from ayon_core.pipeline.load import LoadItemResult
 from ayon_maya.api import plugin
 import maya.cmds as cmds
 import xgenm
@@ -14,17 +15,15 @@ from ayon_maya.api.lib import (
 from qtpy import QtWidgets
 
 
-class XgenLoader(plugin.ReferenceLoader):
+class XgenLoader(plugin.ReferenceLoadPlugin):
     """Load Xgen as reference"""
 
     product_base_types = {"xgen"}
-    product_types = product_base_types
     representations = {"*"}
     extensions = {"ma", "mb"}
 
     label = "Reference Xgen"
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
     def get_xgen_xgd_paths(self, palette):
         _, maya_extension = os.path.splitext(current_file())
@@ -35,7 +34,7 @@ class XgenLoader(plugin.ReferenceLoader):
         xgd_file = xgen_file.replace(".xgen", ".xgd")
         return xgen_file, xgd_file
 
-    def process_reference(self, context, name, namespace, options):
+    def load(self, items):
         # Validate workfile has a path.
         if current_file() is None:
             QtWidgets.QMessageBox.warning(
@@ -44,11 +43,16 @@ class XgenLoader(plugin.ReferenceLoader):
                 "Current workfile has not been saved. Please save the workfile"
                 " before loading an Xgen."
             )
-            return
+            return [
+                LoadItemResult(item, error="Workfile is not saved")
+                for item in items
+            ]
+        return super().load(items)
 
+    def process_reference(self, context, namespace, options):
         maya_filepath = self.prepare_root_value(
             file_url=self.filepath_from_context(context),
-            project_name=context["project"]["name"]
+            project_name=context.project_name
         )
 
         # Reference xgen. Xgen does not like being referenced in under a group.
@@ -93,11 +97,7 @@ class XgenLoader(plugin.ReferenceLoader):
 
             shapes = cmds.ls(nodes, shapes=True, long=True)
 
-            new_nodes = (list(set(nodes) - set(shapes)))
-
-            self[:] = new_nodes
-
-        return new_nodes
+        return list(set(nodes) - set(shapes))
 
     def set_palette_attributes(self, xgen_palette, xgen_file, xgd_file):
         cmds.setAttr(
@@ -112,7 +112,7 @@ class XgenLoader(plugin.ReferenceLoader):
         )
         cmds.setAttr("{}.xgExportAsDelta".format(xgen_palette), True)
 
-    def update(self, container, context):
+    def _update_container(self, container, context):
         """Workflow for updating Xgen.
 
         - Export changes to delta file.
@@ -134,8 +134,7 @@ class XgenLoader(plugin.ReferenceLoader):
             xgenm.xgGlobal.DescriptionEditor.currentDescription()
         )
 
-        container_node = container["objectName"]
-        members = get_container_members(container_node)
+        members = get_container_members(container.scene_identifier)
         xgen_palette = cmds.ls(
             members, type="xgmPalette", long=True
         )[0].replace("|", "")
@@ -172,7 +171,7 @@ class XgenLoader(plugin.ReferenceLoader):
             "{}.xgExportAsDelta".format(xgen_palette): False
         }
         with attribute_values(attribute_data):
-            super().update(container, context)
+            super()._update_container(container, context)
 
             xgenm.applyDelta(xgen_palette.replace("|", ""), xgd_file)
 

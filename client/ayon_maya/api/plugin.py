@@ -1,7 +1,11 @@
 """Plugin for Ayon Maya API."""
 from __future__ import annotations
+import collections
+import contextlib
 import json
+import logging
 import os
+from typing import Any
 from urllib.parse import urlparse
 
 import ayon_api
@@ -20,9 +24,15 @@ from ayon_core.pipeline import (
     get_current_project_name,
     publish,
 )
-from ayon_core.pipeline.create import TaskNotSetError
+from ayon_core.pipeline.create import CreateContext, TaskNotSetError
 from ayon_core.pipeline.entity_uri import parse_ayon_entity_uri
-from ayon_core.pipeline.load import LoadError
+from ayon_core.pipeline.load import (
+    ContainerItem,
+    HostRecordLoadPlugin,
+    LoadError,
+    LoadItem,
+    RepresentationContext,
+)
 from ayon_core.settings import get_project_settings
 
 from maya import cmds
@@ -31,7 +41,7 @@ from pyblish.api import ContextPlugin, InstancePlugin
 
 from . import lib
 from .lib import imprint, read, unlocked
-from .pipeline import containerise
+from .pipeline import containerise, parse_container
 
 log = Logger.get_logger(__name__)
 SETTINGS_CATEGORY = "maya"
@@ -758,54 +768,12 @@ class Loader(LoaderPlugin):
             loader_key (str): key to get separate configuration from Settings
                 ('reference_loader'|'import_loader')
         """
-        attach_to_root = options.get("attach_to_root", True)
-        custom_naming = self.load_settings[loader_key]
-
-        if not custom_naming["namespace"]:
-            raise LoadError("No namespace specified in "
-                            "Maya ReferenceLoader settings")
-        elif not custom_naming["group_name"]:
-            self.log.debug("No custom group_name, no group will be created.")
-            attach_to_root = False
-
-        options["attach_to_root"] = attach_to_root
-        formatting_data = self.get_namespace_template_data(context)
-        namespace_template = custom_naming["namespace"]
-        group_name_template = custom_naming["group_name"]
-
-        # Backwards compatibilty: log out old formatting options
-        for old_key, new_key in (
-            ("{family}", "{product[basetype]}"),
-            ("{asset_name}", "{folder[name]}"),
-            ("{asset_type}", "asset"),
-            ("{subset}", "asset"),
-        ):
-            if old_key in namespace_template:
-                log.warning(
-                    f"Using deprecated template key '{old_key}'"
-                    f" in ayon+settings://maya/load/{loader_key}/namespace"
-                )
-                namespace_template = namespace_template.replace(
-                    old_key, new_key
-                )
-
-            if old_key in group_name_template:
-                log.warning(
-                    f"Using deprecated template key '{old_key}'"
-                    f" in ayon+settings://maya/load/{loader_key}/group_name"
-                )
-                group_name_template = group_name_template.replace(
-                    old_key, new_key
-                )
-
-        custom_namespace = namespace_template.format(**formatting_data)
-
-        # Keep namespace dynamic, because we want to use the actual resolved
-        # unique namespace to format with instead
-        formatting_data["namespace"] = "{namespace}"
-        custom_group_name = group_name_template.format(**formatting_data)
-
-        return custom_group_name, custom_namespace, options
+        return get_custom_namespace_and_group(
+            self.load_settings[loader_key],
+            self.get_namespace_template_data(context),
+            options,
+            loader_key,
+        )
 
     def get_namespace_template_data(self, context: dict) -> dict:
         """Get namespace template data
@@ -816,25 +784,306 @@ class Loader(LoaderPlugin):
         Returns:
             dict: template data for getting namespace
         """
-        folder_entity = context["folder"]
-        product_entity = context["product"]
-        product_type = product_entity["productType"]
-        product_base_type = (
-            product_entity.get("productBaseType") or product_type
+        return get_namespace_template_data(
+            context["folder"], context["product"]
         )
 
-        return {
-            "folder": {
-                "name": folder_entity["name"],
-            },
-            "product": {
-                "name": product_entity["name"],
-                "type": product_type,
-                "basetype": product_base_type,
-                # Backwards compatibility
-                "baseType": product_base_type,
-            },
-        }
+
+def get_namespace_template_data(
+    folder_entity: dict[str, Any], product_entity: dict[str, Any]
+) -> dict[str, Any]:
+    """Template data to fill namespace and group name templates with.
+
+    Args:
+        folder_entity (dict[str, Any]): Folder of the loaded product.
+        product_entity (dict[str, Any]): Loaded product.
+
+    Returns:
+        dict[str, Any]: Template data.
+
+    """
+    product_type = product_entity["productType"]
+    product_base_type = (
+        product_entity.get("productBaseType") or product_type
+    )
+
+    return {
+        "folder": {
+            "name": folder_entity["name"],
+        },
+        "product": {
+            "name": product_entity["name"],
+            "type": product_type,
+            "basetype": product_base_type,
+            # Backwards compatibility
+            "baseType": product_base_type,
+        },
+    }
+
+
+def get_custom_namespace_and_group(
+    custom_naming: dict[str, Any],
+    template_data: dict[str, Any],
+    options: dict[str, Any],
+    loader_key: str,
+) -> tuple[str, str, dict[str, Any]]:
+    """Namespace and group name from the templates in settings.
+
+    Group template might be empty >> this forces to not wrap imported items
+    into separate group.
+
+    Args:
+        custom_naming (dict[str, Any]): Settings with 'namespace' and
+            'group_name' templates.
+        template_data (dict[str, Any]): Data to fill the templates with.
+        options (dict[str, Any]): Load options, 'attach_to_root' is set.
+        loader_key (str): Settings key of the templates, used in log
+            messages.
+
+    Returns:
+        tuple[str, str, dict[str, Any]]: Group name template, namespace and
+            options.
+
+    """
+    attach_to_root = options.get("attach_to_root", True)
+
+    if not custom_naming["namespace"]:
+        raise LoadError("No namespace specified in "
+                        "Maya ReferenceLoader settings")
+    elif not custom_naming["group_name"]:
+        log.debug("No custom group_name, no group will be created.")
+        attach_to_root = False
+
+    options["attach_to_root"] = attach_to_root
+    formatting_data = dict(template_data)
+    namespace_template = custom_naming["namespace"]
+    group_name_template = custom_naming["group_name"]
+
+    # Backwards compatibilty: log out old formatting options
+    for old_key, new_key in (
+        ("{family}", "{product[basetype]}"),
+        ("{asset_name}", "{folder[name]}"),
+        ("{asset_type}", "asset"),
+        ("{subset}", "asset"),
+    ):
+        if old_key in namespace_template:
+            log.warning(
+                f"Using deprecated template key '{old_key}'"
+                f" in ayon+settings://maya/load/{loader_key}/namespace"
+            )
+            namespace_template = namespace_template.replace(
+                old_key, new_key
+            )
+
+        if old_key in group_name_template:
+            log.warning(
+                f"Using deprecated template key '{old_key}'"
+                f" in ayon+settings://maya/load/{loader_key}/group_name"
+            )
+            group_name_template = group_name_template.replace(
+                old_key, new_key
+            )
+
+    custom_namespace = namespace_template.format(**formatting_data)
+
+    # Keep namespace dynamic, because we want to use the actual resolved
+    # unique namespace to format with instead
+    formatting_data["namespace"] = "{namespace}"
+    custom_group_name = group_name_template.format(**formatting_data)
+
+    return custom_group_name, custom_namespace, options
+
+
+def update_reference_container(
+    node: str,
+    path: str,
+    file_url: str,
+    representation_entity: dict[str, Any],
+    project_name: str,
+    log: logging.Logger,
+) -> None:
+    """Update the reference of a container to another file.
+
+    Args:
+        node (str): Container objectSet.
+        path (str): Path of the file to reference.
+        file_url (str): Path to set on the reference, e.g. with the root
+            replaced by an environment variable.
+        representation_entity (dict[str, Any]): Representation to update
+            to.
+        project_name (str): Project of the representation.
+        log (logging.Logger): Logger.
+
+    """
+    # Get reference node from container members
+    members = lib.get_container_members(node)
+    reference_node = lib.get_reference_node(members, log)
+    if reference_node is None:
+        raise LoadError("No reference node found in container")
+    namespace = cmds.referenceQuery(reference_node, namespace=True)
+
+    repre_name = representation_entity["name"]
+    file_type = {
+        "ma": "mayaAscii",
+        "mb": "mayaBinary",
+        "abc": "Alembic",
+        "fbx": "FBX",
+        "usd": "USD Import"
+    }.get(repre_name)
+
+    if file_type is None:
+        raise LoadError(f"Unsupported representation: {representation_entity}")
+
+    assert os.path.exists(path), "%s does not exist." % path
+
+    # Need to save alembic settings and reapply, cause referencing resets
+    # them to incoming data.
+    alembic_attrs = ["speed", "offset", "cycleType", "time"]
+    alembic_data = {}
+    if repre_name == "abc":
+        alembic_nodes = cmds.ls(
+            "{}:*".format(namespace), type="AlembicNode"
+        )
+        if alembic_nodes:
+            for attr in alembic_attrs:
+                node_attr = "{}.{}".format(alembic_nodes[0], attr)
+                data = {
+                    "input": lib.get_attribute_input(node_attr),
+                    "value": cmds.getAttr(node_attr)
+                }
+
+                alembic_data[attr] = data
+        else:
+            log.debug("No alembic nodes found in {}".format(members))
+
+    try:
+        cmds.file(file_url,
+                  loadReference=reference_node,
+                  type=file_type,
+                  returnNewNodes=True)
+    except RuntimeError as exc:
+        # When changing a reference to a file that has load errors the
+        # command will raise an error even if the file is still loaded
+        # correctly (e.g. when raising errors on Arnold attributes)
+        # When the file is loaded and has content, we consider it's fine.
+        if not cmds.referenceQuery(reference_node, isLoaded=True):
+            raise
+
+        content = cmds.referenceQuery(reference_node,
+                                      nodes=True,
+                                      dagPath=True)
+        if not content:
+            raise
+
+        log.warning("Ignoring file read error:\n%s", exc)
+
+    # Reapply alembic settings.
+    if repre_name == "abc" and alembic_data:
+        alembic_nodes = cmds.ls(
+            "{}:*".format(namespace), type="AlembicNode"
+        )
+        if alembic_nodes:
+            alembic_node = alembic_nodes[0]  # assume single AlembicNode
+            for attr, data in alembic_data.items():
+                node_attr = "{}.{}".format(alembic_node, attr)
+                input = lib.get_attribute_input(node_attr)
+                if data["input"]:
+                    if data["input"] != input:
+                        cmds.connectAttr(
+                            data["input"], node_attr, force=True
+                        )
+                else:
+                    if input:
+                        cmds.disconnectAttr(input, node_attr)
+                    cmds.setAttr(node_attr, data["value"])
+
+    # Fix PLN-40 for older containers created with AYON that had the
+    # `.verticesOnlySet` set to True.
+    if cmds.getAttr("{}.verticesOnlySet".format(node)):
+        log.info("Setting %s.verticesOnlySet to False", node)
+        cmds.setAttr("{}.verticesOnlySet".format(node), False)
+
+    # Remove any placeHolderList attribute entries from the set that
+    # are remaining from nodes being removed from the referenced file.
+    members = cmds.sets(node, query=True)
+    invalid = [x for x in members if ".placeHolderList" in x]
+    if invalid:
+        cmds.sets(invalid, remove=node)
+
+    # Update metadata
+    for attr_name, value in [
+        ("representation", representation_entity["id"]),
+        ("project_name", project_name),
+    ]:
+        lib.set_attribute(node=node, attribute=attr_name, value=value)
+    # When an animation or pointcache gets connected to an Xgen container,
+    # the compound attribute "xgenContainers" gets created. When animation
+    # containers gets updated we also need to update the cacheFileName on
+    # the Xgen collection.
+    compound_name = "xgenContainers"
+    if cmds.objExists("{}.{}".format(node, compound_name)):
+        import xgenm
+        container_amount = cmds.getAttr(
+            "{}.{}".format(node, compound_name), size=True
+        )
+        # loop through all compound children
+        for i in range(container_amount):
+            attr = "{}.{}[{}].container".format(node, compound_name, i)
+            objectset = cmds.listConnections(attr)[0]
+            reference_node = cmds.sets(objectset, query=True)[0]
+            palettes = cmds.ls(
+                cmds.referenceQuery(reference_node, nodes=True),
+                type="xgmPalette"
+            )
+            for palette in palettes:
+                for description in xgenm.descriptions(palette):
+                    xgenm.setAttr(
+                        "cacheFileName",
+                        path.replace("\\", "/"),
+                        palette,
+                        description,
+                        "SplinePrimitive"
+                    )
+
+        # Refresh UI and viewport.
+        de = xgenm.xgGlobal.DescriptionEditor
+        de.refresh("Full")
+
+
+def remove_reference_container(node: str, log: logging.Logger) -> None:
+    """Remove the reference of a container and the container itself.
+
+    Args:
+        node (str): Container objectSet.
+        log (logging.Logger): Logger.
+
+    """
+    # Assume asset has been referenced
+    members = cmds.sets(node, query=True)
+    reference_node = lib.get_reference_node(members, log)
+    assert reference_node, ("Imported container not supported; "
+                            "container must be referenced.")
+
+    log.info("Removing '%s' from Maya.." % node)
+
+    namespace = cmds.referenceQuery(reference_node, namespace=True)
+    fname = cmds.referenceQuery(reference_node, filename=True)
+    cmds.file(fname, removeReference=True)
+
+    try:
+        cmds.delete(node)
+
+    except ValueError:
+        # Already implicitly deleted by Maya upon removing reference
+        pass
+
+    try:
+        # If container is not automatically cleaned up by May (issue #118)
+        cmds.namespace(removeNamespace=namespace,
+                       deleteNamespaceContent=True)
+
+    except RuntimeError:
+        pass
 
 
 class ReferenceLoader(Loader):
@@ -952,149 +1201,16 @@ class ReferenceLoader(Loader):
         raise NotImplementedError("Must be implemented by subclass")
 
     def update(self, container, context):
-        from ayon_maya.api.lib import get_container_members
-        from maya import cmds
-
-        node = container["objectName"]
-
-        project_name = context["project"]["name"]
-        repre_entity = context["representation"]
-
         path = self.filepath_from_context(context)
-        # Get reference node from container members
-        members = get_container_members(node)
-        reference_node = lib.get_reference_node(members, self.log)
-        if reference_node is None:
-            raise LoadError("No reference node found in container")
-        namespace = cmds.referenceQuery(reference_node, namespace=True)
-
-        file_type = {
-            "ma": "mayaAscii",
-            "mb": "mayaBinary",
-            "abc": "Alembic",
-            "fbx": "FBX",
-            "usd": "USD Import"
-        }.get(repre_entity["name"])
-
-        if file_type is None:
-            raise LoadError(f"Unsupported representation: {repre_entity}")
-
-        assert os.path.exists(path), "%s does not exist." % path
-
-        # Need to save alembic settings and reapply, cause referencing resets
-        # them to incoming data.
-        alembic_attrs = ["speed", "offset", "cycleType", "time"]
-        alembic_data = {}
-        if repre_entity["name"] == "abc":
-            alembic_nodes = cmds.ls(
-                "{}:*".format(namespace), type="AlembicNode"
-            )
-            if alembic_nodes:
-                for attr in alembic_attrs:
-                    node_attr = "{}.{}".format(alembic_nodes[0], attr)
-                    data = {
-                        "input": lib.get_attribute_input(node_attr),
-                        "value": cmds.getAttr(node_attr)
-                    }
-
-                    alembic_data[attr] = data
-            else:
-                self.log.debug("No alembic nodes found in {}".format(members))
-
-        try:
-            path = self.prepare_root_value(path, project_name)
-            content = cmds.file(path,
-                                loadReference=reference_node,
-                                type=file_type,
-                                returnNewNodes=True)
-        except RuntimeError as exc:
-            # When changing a reference to a file that has load errors the
-            # command will raise an error even if the file is still loaded
-            # correctly (e.g. when raising errors on Arnold attributes)
-            # When the file is loaded and has content, we consider it's fine.
-            if not cmds.referenceQuery(reference_node, isLoaded=True):
-                raise
-
-            content = cmds.referenceQuery(reference_node,
-                                          nodes=True,
-                                          dagPath=True)
-            if not content:
-                raise
-
-            self.log.warning("Ignoring file read error:\n%s", exc)
-
-
-        # Reapply alembic settings.
-        if repre_entity["name"] == "abc" and alembic_data:
-            alembic_nodes = cmds.ls(
-                "{}:*".format(namespace), type="AlembicNode"
-            )
-            if alembic_nodes:
-                alembic_node = alembic_nodes[0]  # assume single AlembicNode
-                for attr, data in alembic_data.items():
-                    node_attr = "{}.{}".format(alembic_node, attr)
-                    input = lib.get_attribute_input(node_attr)
-                    if data["input"]:
-                        if data["input"] != input:
-                            cmds.connectAttr(
-                                data["input"], node_attr, force=True
-                            )
-                    else:
-                        if input:
-                            cmds.disconnectAttr(input, node_attr)
-                        cmds.setAttr(node_attr, data["value"])
-
-        # Fix PLN-40 for older containers created with AYON that had the
-        # `.verticesOnlySet` set to True.
-        if cmds.getAttr("{}.verticesOnlySet".format(node)):
-            self.log.info("Setting %s.verticesOnlySet to False", node)
-            cmds.setAttr("{}.verticesOnlySet".format(node), False)
-
-        # Remove any placeHolderList attribute entries from the set that
-        # are remaining from nodes being removed from the referenced file.
-        members = cmds.sets(node, query=True)
-        invalid = [x for x in members if ".placeHolderList" in x]
-        if invalid:
-            cmds.sets(invalid, remove=node)
-
-        # Update metadata
-        for attr_name, value in [
-            ("representation", repre_entity["id"]),
-            ("project_name", context["project"]["name"]),
-        ]:
-            lib.set_attribute(node=node, attribute=attr_name, value=value)
-        # When an animation or pointcache gets connected to an Xgen container,
-        # the compound attribute "xgenContainers" gets created. When animation
-        # containers gets updated we also need to update the cacheFileName on
-        # the Xgen collection.
-        compound_name = "xgenContainers"
-        if cmds.objExists("{}.{}".format(node, compound_name)):
-            import xgenm
-            container_amount = cmds.getAttr(
-                "{}.{}".format(node, compound_name), size=True
-            )
-            # loop through all compound children
-            for i in range(container_amount):
-                attr = "{}.{}[{}].container".format(node, compound_name, i)
-                objectset = cmds.listConnections(attr)[0]
-                reference_node = cmds.sets(objectset, query=True)[0]
-                palettes = cmds.ls(
-                    cmds.referenceQuery(reference_node, nodes=True),
-                    type="xgmPalette"
-                )
-                for palette in palettes:
-                    for description in xgenm.descriptions(palette):
-                        xgenm.setAttr(
-                            "cacheFileName",
-                            path.replace("\\", "/"),
-                            palette,
-                            description,
-                            "SplinePrimitive"
-                        )
-
-            # Refresh UI and viewport.
-            de = xgenm.xgGlobal.DescriptionEditor
-            de.refresh("Full")
+        project_name = context["project"]["name"]
+        update_reference_container(
+            container["objectName"],
+            path,
+            self.prepare_root_value(path, project_name),
+            context["representation"],
+            project_name,
+            self.log,
+        )
 
     def remove(self, container):
         """Remove an existing `container` from Maya scene
@@ -1106,36 +1222,7 @@ class ReferenceLoader(Loader):
                 to remove from scene.
 
         """
-        from maya import cmds
-
-        node = container["objectName"]
-
-        # Assume asset has been referenced
-        members = cmds.sets(node, query=True)
-        reference_node = lib.get_reference_node(members, self.log)
-        assert reference_node, ("Imported container not supported; "
-                                "container must be referenced.")
-
-        self.log.info("Removing '%s' from Maya.." % container["name"])
-
-        namespace = cmds.referenceQuery(reference_node, namespace=True)
-        fname = cmds.referenceQuery(reference_node, filename=True)
-        cmds.file(fname, removeReference=True)
-
-        try:
-            cmds.delete(node)
-
-        except ValueError:
-            # Already implicitly deleted by Maya upon removing reference
-            pass
-
-        try:
-            # If container is not automatically cleaned up by May (issue #118)
-            cmds.namespace(removeNamespace=namespace,
-                           deleteNamespaceContent=True)
-
-        except RuntimeError:
-            pass
+        remove_reference_container(container["objectName"], self.log)
 
     def prepare_root_value(self, file_url, project_name):
         """Replace root value with env var placeholder.
@@ -1172,6 +1259,235 @@ class MayaLoader(LoaderPlugin):
     """Base class for loader plugins."""
 
     settings_category = SETTINGS_CATEGORY
+
+
+class MayaLoadPlugin(HostRecordLoadPlugin):
+    """Base class for Maya load plugins.
+
+    A container is an AYON objectSet, identified by its name. Each
+        operation is one undo step, see 'operation_scope'.
+    """
+    skip_discovery = True
+    settings_category = SETTINGS_CATEGORY
+
+    def apply_settings(self, project_settings):
+        super().apply_settings(project_settings)
+        self.project_settings = project_settings
+        self.load_settings = project_settings["maya"]["load"]
+
+    @contextlib.contextmanager
+    def operation_scope(self, operation: str):
+        # References clear the undo queue anyway, see 'file -reference'
+        with lib.undo_chunk(f"AYON {operation}"):
+            yield
+
+    def get_create_context(self) -> CreateContext:
+        """CreateContext shared by the plugins of the current operation.
+
+        Creating one discovers all creators and publish plugins, so it is
+            created once per operation, e.g. for animation instances of
+            rigs.
+        """
+        data = self.load_context.operation_shared_data
+        create_context = data.get("create_context")
+        if create_context is None:
+            create_context = CreateContext(self.load_context.host)
+            data["create_context"] = create_context
+        return create_context
+
+    def containerise(
+        self,
+        context: RepresentationContext,
+        name: str,
+        namespace: str,
+        nodes: list[str],
+        suffix: str = "CON",
+    ) -> ContainerItem:
+        """Bundle nodes into a container set of this plugin.
+
+        Returns:
+            ContainerItem: Container of the set.
+
+        """
+        node = containerise(
+            name=name,
+            namespace=namespace,
+            nodes=nodes,
+            context=context.to_legacy_dict(),
+            loader=self.identifier,
+            suffix=suffix,
+        )
+        return self.container_from_record(parse_container(node))
+
+
+class ReferenceLoadPlugin(MayaLoadPlugin):
+    """Base class for Maya load plugins that reference a file.
+
+    Subclasses implement 'process_reference'. The base containerises the
+        reference, updates it to other files and removes it.
+    """
+    skip_discovery = True
+    options = ReferenceLoader.options
+
+    def get_options(self, contexts):
+        return list(self.options)
+
+    def get_representation_name_aliases(self, representation_name):
+        # Allow switching between `ma` and `mb` representations if new
+        # version happens to contain only the other representation
+        return {
+            "ma": ["mb"],
+            "mb": ["ma"]
+        }.get(representation_name, [])
+
+    def _load_representation(self, item: LoadItem) -> list[ContainerItem]:
+        context = item.context
+        options = dict(item.options)
+        path = self.filepath_from_context(context)
+        if not os.path.exists(path):
+            raise LoadError(f"{path} does not exist.")
+
+        custom_group_name, custom_namespace, options = (
+            get_custom_namespace_and_group(
+                self.load_settings["reference_loader"],
+                self.get_namespace_template_data(context),
+                options,
+                "reference_loader",
+            )
+        )
+        containers = []
+        for index in range(options.get("count") or 1):
+            namespace = lib.get_custom_namespace(custom_namespace)
+            options["group_name"] = "{}:{}".format(
+                namespace,
+                custom_group_name.format(namespace=namespace)
+            )
+
+            # Offset loaded product
+            offset_step = [
+                options.get("offsetX") or 0,
+                options.get("offsetY") or 0,
+                options.get("offsetZ") or 0,
+            ]
+            if any(offset_step):
+                options["translate"] = [step * index for step in offset_step]
+
+            nodes = self.process_reference(context, namespace, options)
+            # Only containerise if any nodes were loaded
+            if not nodes:
+                continue
+
+            reference_node = lib.get_reference_node(nodes, self.log)
+            containers.append(self.containerise(
+                context, context.product_name, namespace, [reference_node]
+            ))
+        return containers
+
+    def process_reference(
+        self,
+        context: RepresentationContext,
+        namespace: str,
+        options: dict[str, Any],
+    ) -> list[str]:
+        """Reference the file of the representation.
+
+        Args:
+            context (RepresentationContext): Representation to load.
+            namespace (str): Unique namespace for the reference.
+            options (dict[str, Any]): Load options with 'group_name', and
+                'translate' when the copies are offset.
+
+        Returns:
+            list[str]: Created nodes, the reference node included.
+
+        """
+        raise NotImplementedError("Must be implemented by subclass")
+
+    def get_namespace_template_data(
+        self, context: RepresentationContext
+    ) -> dict[str, Any]:
+        return get_namespace_template_data(
+            context.folder_entity, context.product_entity
+        )
+
+    def _update_container(
+        self, container: ContainerItem, context: RepresentationContext
+    ) -> None:
+        path = self.filepath_from_context(context)
+        update_reference_container(
+            container.scene_identifier,
+            path,
+            self.prepare_root_value(path, context.project_name),
+            context.representation_entity,
+            context.project_name,
+            self.log,
+        )
+
+    def _remove_container(self, container: ContainerItem) -> None:
+        remove_reference_container(container.scene_identifier, self.log)
+
+    def prepare_root_value(self, file_url: str, project_name: str) -> str:
+        """Replace root value with env var placeholder.
+
+        Use ${AYON_PROJECT_ROOT_WORK} (or any other root) instead of proper
+        root value when storing referenced url into a workfile.
+        Useful for remote workflows with SiteSync.
+
+        Settings and anatomy are queried once per project for an
+            operation.
+
+        Args:
+            file_url (str): Path to reference.
+            project_name (str): Project of the representation.
+
+        Returns:
+            str: Path to reference.
+
+        """
+        data = self.load_context.operation_shared_data
+        key = ("maya_root_anatomy", project_name)
+        if key not in data:
+            if project_name == self.load_context.get_project_name():
+                settings = self.project_settings
+            else:
+                settings = get_project_settings(project_name)
+            anatomy = None
+            if settings["maya"]["dirmap"]["use_env_var_as_root"]:
+                anatomy = Anatomy(project_name)
+            data[key] = anatomy
+
+        anatomy = data[key]
+        if anatomy is None:
+            return file_url
+        return anatomy.replace_root_with_env_key(file_url, "${{{}}}")
+
+    def get_current_contexts(
+        self, containers: list[ContainerItem]
+    ) -> dict[str, RepresentationContext | None]:
+        """Context of the current representation per container id.
+
+        Queries the entities of all containers at once, a few requests per
+            project.
+        """
+        repre_ids_by_project = collections.defaultdict(set)
+        for container in containers:
+            repre_ids_by_project[container.project_name].add(
+                container.representation_id
+            )
+        contexts = {}
+        for project_name, repre_ids in repre_ids_by_project.items():
+            for repre_id, context in (
+                self.load_context.get_representation_contexts(
+                    repre_ids, project_name
+                ).items()
+            ):
+                contexts[(project_name, repre_id)] = context
+        return {
+            container.id: contexts.get(
+                (container.project_name, container.representation_id)
+            )
+            for container in containers
+        }
 
 
 class MayaInstancePlugin(InstancePlugin):

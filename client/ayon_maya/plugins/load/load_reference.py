@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import contextlib
 import difflib
+from typing import Any
 
-from ayon_core.settings import get_project_settings
 from ayon_core.lib import BoolDef, TextDef
-from ayon_core.pipeline import get_current_project_name
-from ayon_core.pipeline.load import get_representation_context
+from ayon_core.pipeline.load import ContainerItem, RepresentationContext
 from ayon_maya.api import plugin
 from ayon_maya.api.lib import (
     RigSetsNotExistError,
@@ -119,7 +120,7 @@ def preserve_modelpanel_cameras(container, log=None):
                 cmds.modelPanel(panel, edit=True, camera=new_camera)
 
 
-class ReferenceLoader(plugin.ReferenceLoader):
+class ReferenceLoader(plugin.ReferenceLoadPlugin):
     """Reference file"""
 
     product_base_types = {
@@ -139,24 +140,25 @@ class ReferenceLoader(plugin.ReferenceLoader):
         "mvLook",
         "matchmove",
     }
-    product_types = product_base_types
 
     representations = {"*"}
     extensions = {"ma", "abc", "fbx", "mb"}
 
     label = "Reference"
     order = -10
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
-    def process_reference(self, context, name, namespace, options):
-        import maya.cmds as cmds
-        project_name = context["project"]["name"]
+    def load(self, items):
+        cmds.loadPlugin("AbcImport.mll", quiet=True)
+        return super().load(items)
 
-        product_entity = context["product"]
-        product_base_type = product_entity.get("productBaseType")
-        if not product_base_type:
-            product_base_type = product_entity["productType"]
+    def process_reference(
+        self,
+        context: RepresentationContext,
+        namespace: str,
+        options: dict[str, Any],
+    ) -> list[str]:
+        product_base_type = context.product_base_type
 
         # True by default to keep legacy behaviours
         attach_to_root = options.get("attach_to_root", True)
@@ -173,10 +175,9 @@ class ReferenceLoader(plugin.ReferenceLoader):
             kwargs["type"] = options["file_type"]
 
         path = self.filepath_from_context(context)
+        reference_settings = self.load_settings["reference_loader"]
         with maintained_selection():
-            cmds.loadPlugin("AbcImport.mll", quiet=True)
-
-            file_url = self.prepare_root_value(path, project_name)
+            file_url = self.prepare_root_value(path, context.project_name)
             nodes = cmds.file(file_url,
                               namespace=namespace,
                               sharedReferenceFile=False,
@@ -198,9 +199,6 @@ class ReferenceLoader(plugin.ReferenceLoader):
             if current_namespace != ":":
                 group_name = current_namespace + ":" + group_name
 
-            self[:] = new_nodes
-
-            settings = get_project_settings(project_name)
             if attach_to_root:
                 group_name = "|" + group_name
                 roots = cmds.listRelatives(group_name,
@@ -215,7 +213,7 @@ class ReferenceLoader(plugin.ReferenceLoader):
                         cmds.xform(group_name, zeroTransformPivots=True)
 
                 color = plugin.get_load_color_for_product_base_type(
-                    product_base_type, settings
+                    product_base_type, self.project_settings
                 )
                 if color is not None:
                     red, green, blue = color
@@ -227,25 +225,14 @@ class ReferenceLoader(plugin.ReferenceLoader):
                         blue
                     )
 
-                display_handle = settings['maya']['load'].get(
-                    'reference_loader', {}
-                ).get('display_handle', True)
-                if display_handle:
+                if reference_settings.get("display_handle", True):
                     self._set_display_handle(group_name)
-
-            create_camera_instance_on_load = settings['maya']['load'].get(
-                'reference_loader', {}
-            ).get('create_camera_instance_on_load', False)
 
             if product_base_type == "rig":
                 options["lock_instance"] = (
-                    settings
-                    ["maya"]
-                    ["load"]
-                    ["reference_loader"]
-                    ["lock_animation_instance_on_load"]
+                    reference_settings["lock_animation_instance_on_load"]
                 )
-                self._post_process_rig(namespace, context, options)
+                self._post_process_rig(new_nodes, namespace, context, options)
             else:
                 if "translate" in options:
                     if not attach_to_root and new_nodes:
@@ -256,66 +243,97 @@ class ReferenceLoader(plugin.ReferenceLoader):
                     cmds.setAttr("{}.translate".format(group_name),
                                  *options["translate"])
 
-            if create_camera_instance_on_load and (
+            if (
                 product_base_type == "camerarig"
+                and reference_settings.get(
+                    "create_camera_instance_on_load", False
+                )
             ):
-                self._post_process_camera(namespace, context, options)
+                self._post_process_camera(
+                    new_nodes, namespace, context, options
+                )
 
             return new_nodes
 
-    def switch(self, container, context):
-        self.update(container, context)
-        reference_loader_settings = self.load_settings.get("reference_loader", {})
-        update_namespace = reference_loader_settings.get("update_namespace_on_switch", False)
-        if update_namespace:
-            self._update_namespace(container, context, reference_loader_settings)
+    def update(self, items):
+        # Containers updated to another product get a new namespace
+        reference_settings = self.load_settings["reference_loader"]
+        renamed_ids = set()
+        if reference_settings.get("update_namespace_on_switch", False):
+            current_contexts = self.get_current_contexts(
+                [container for container, _ in items]
+            )
+            for container, context in items:
+                current_context = current_contexts[container.id]
+                if (
+                    current_context is not None
+                    and current_context.product_entity["id"]
+                    != context.product_entity["id"]
+                ):
+                    renamed_ids.add(container.id)
+        self.load_context.operation_shared_data[
+            "maya_reference_renamed_ids"
+        ] = renamed_ids
+        return super().update(items)
 
-    def update(self, container, context):
-        with preserve_modelpanel_cameras(container, log=self.log):
-            super(ReferenceLoader, self).update(container, context)
+    def _update_container(
+        self, container: ContainerItem, context: RepresentationContext
+    ) -> None:
+        node = container.scene_identifier
+        with preserve_modelpanel_cameras(node, log=self.log):
+            super()._update_container(container, context)
 
         # We also want to lock camera transforms on any new cameras in the
         # reference or for a camera which might have changed names.
-        members = get_container_members(container)
+        members = get_container_members(node)
         self._lock_camera_transforms(members)
 
-    def remove(self, container):
-        representation_id: str = container["representation"]
-        project_name: str = container.get(
-            "project_name", get_current_project_name()
-        )
-        product_base_type = None
-        if representation_id:
-            context: dict = get_representation_context(
-                project_name, representation_id
+        renamed_ids = self.load_context.operation_shared_data[
+            "maya_reference_renamed_ids"
+        ]
+        if container.id in renamed_ids:
+            self._update_namespace(
+                node, context, self.load_settings["reference_loader"]
             )
-            product_entity = context["product"]
-            product_base_type = product_entity.get("productBaseType")
-            if not product_base_type:
-                product_base_type = product_entity["productType"]
 
-        if product_base_type == "rig":
+    def remove(self, containers):
+        # Rigs need their animation instances removed too
+        self.load_context.operation_shared_data[
+            "maya_reference_product_base_types"
+        ] = {
+            container_id: context.product_base_type if context else None
+            for container_id, context in self.get_current_contexts(
+                containers
+            ).items()
+        }
+        return super().remove(containers)
+
+    def _remove_container(self, container: ContainerItem) -> None:
+        product_base_types = self.load_context.operation_shared_data[
+            "maya_reference_product_base_types"
+        ]
+        if product_base_types.get(container.id) == "rig":
             # Special handling needed for rig containers
             self._remove_rig(container)
             return
 
-        super().remove(container)
+        super()._remove_container(container)
 
-    def _remove_rig(self, container):
+    def _remove_rig(self, container: ContainerItem):
         """Remove linked animation instance no matter if it
         is locked or not.
 
         Args:
-            container (dict): The container to remove.
+            container (ContainerItem): The container to remove.
         """
-        members = get_container_members(container)
+        members = get_container_members(container.scene_identifier)
         object_sets = set()
         for member in members:
             object_sets.update(
                 cmds.listSets(object=member, extendToShape=False) or []
             )
 
-        super().remove(container)
+        super()._remove_container(container)
         # After the deletion, we check which object sets are still existing
         # because maya may auto-delete empty object sets if they are not locked
         # This way we can clean up remaining animation instances that were
@@ -337,22 +355,29 @@ class ReferenceLoader(plugin.ReferenceLoader):
                 cmds.lockNode(object_set, lock=False)
                 cmds.delete(object_set)
 
-    def _post_process_rig(self, namespace, context, options):
-
-        nodes = self[:]
+    def _post_process_rig(self, nodes, namespace, context, options):
         try:
             create_rig_animation_instance(
-                nodes, context, namespace, options=options, log=self.log,
+                nodes,
+                context.to_legacy_dict(),
+                namespace,
+                options=options,
+                log=self.log,
+                create_context=self.get_create_context(),
             )
         except RigSetsNotExistError as exc:
             self.log.warning(
                 "Missing rig sets for animation instance creation: %s", exc)
 
-    def _post_process_camera(self, namespace, context, options):
-        nodes = self[:]
+    def _post_process_camera(self, nodes, namespace, context, options):
         try:
             create_camera_instance(
-                nodes, context, namespace, options=options, log=self.log
+                nodes,
+                context.to_legacy_dict(),
+                namespace,
+                options=options,
+                log=self.log,
+                create_context=self.get_create_context(),
             )
         except CameraInstanceCreationError as exc:
             self.log.warning(
@@ -402,20 +427,19 @@ class ReferenceLoader(plugin.ReferenceLoader):
 
     def _update_namespace(
             self,
-            container: dict,
-            context: dict,
+            container_node: str,
+            context: RepresentationContext,
             reference_loader_settings: dict,
         ) -> None:
         """Update the namespace of the reference node.
 
         Args:
-            container (dict): The container dictionary.
-            context (dict): The context dictionary.
+            container_node (str): The container objectSet.
+            context (RepresentationContext): Representation updated to.
             reference_loader_settings (dict): The reference loader settings dictionary.
         """
         # Update namespace on reference node
-        container_node = container["objectName"]
-        members = get_container_members(container)
+        members = get_container_members(container_node)
         reference_node = get_reference_node(members, self.log)
         namespace_template = reference_loader_settings.get("namespace")
         if not namespace_template:
@@ -432,15 +456,12 @@ class ReferenceLoader(plugin.ReferenceLoader):
             reference_node,
             namespace=True
         ).strip(":")
-        product_entity = context["product"]
-        product_base_type = product_entity.get("productBaseType")
-        if not product_base_type:
-            product_base_type = product_entity["productType"]
-        if product_base_type == "rig":
+        if context.product_base_type == "rig":
             update_animation_instance(
-                container,
-                context,
-                new_namespace
+                container_node,
+                context.to_legacy_dict(),
+                new_namespace,
+                create_context=self.get_create_context(),
             )
         set_attribute(
             node=container_node,
@@ -459,7 +480,6 @@ class MayaUSDReferenceLoader(ReferenceLoader):
 
     label = "Reference Maya USD"
     product_base_types = {"usd"}
-    product_types = product_base_types
     representations = {"*"}
     extensions = {"usd", "usda", "usdc"}
 
@@ -512,9 +532,11 @@ class MayaUSDReferenceLoader(ReferenceLoader):
 
     file_type = "USD Import"
 
-    def process_reference(self, context, name, namespace, options):
+    def load(self, items):
         cmds.loadPlugin("mayaUsdPlugin", quiet=True)
+        return super().load(items)
 
+    def process_reference(self, context, namespace, options):
         def bool_option(key, default):
             # Shorthand for getting optional boolean file option from options
             value = int(bool(options.get(key, default)))
@@ -547,12 +569,10 @@ class MayaUSDReferenceLoader(ReferenceLoader):
         # Maya USD import reference has the tendency to change the time slider
         # range and current frame, so we force revert it after
         with preserve_time_units():
-            return super(MayaUSDReferenceLoader, self).process_reference(
-                context, name, namespace, options
-            )
+            return super().process_reference(context, namespace, options)
 
-    def update(self, container, context):
+    def _update_container(self, container, context):
         # Maya USD import reference has the tendency to change the time slider
         # range and current frame, so we force revert it after
         with preserve_time_units():
-            super(MayaUSDReferenceLoader, self).update(container, context)
+            super()._update_container(container, context)

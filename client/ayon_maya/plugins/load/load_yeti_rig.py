@@ -1,38 +1,30 @@
 from typing import List
 
 import maya.cmds as cmds
-from ayon_core.pipeline import registered_host
-from ayon_core.pipeline.create import CreateContext
 from ayon_maya.api import lib, plugin
 
 
-class YetiRigLoader(plugin.ReferenceLoader):
+class YetiRigLoader(plugin.ReferenceLoadPlugin):
     """This loader will load Yeti rig."""
 
     product_base_types = {"yetiRig"}
-    product_types = product_base_types
     representations = {"*"}
     extensions = {"ma"}
 
     label = "Load Yeti Rig"
     order = -9
-    icon = "code-fork"
-    color = "orange"
+    icon = {"type": "awesome-font", "name": "code-fork", "color": "orange"}
 
     # From settings
     create_cache_instance_on_load = True
 
-    def process_reference(
-        self, context, name=None, namespace=None, options=None
-    ):
+    def process_reference(self, context, namespace, options):
         path = self.filepath_from_context(context)
 
         attach_to_root = options.get("attach_to_root", True)
         group_name = options["group_name"]
         with lib.maintained_selection():
-            file_url = self.prepare_root_value(
-                path, context["project"]["name"]
-            )
+            file_url = self.prepare_root_value(path, context.project_name)
             nodes = cmds.file(
                 file_url,
                 namespace=namespace,
@@ -42,14 +34,15 @@ class YetiRigLoader(plugin.ReferenceLoader):
                 groupName=group_name
             )
 
-        color = plugin.get_load_color_for_product_base_type("yetiRig")
+        color = plugin.get_load_color_for_product_base_type(
+            "yetiRig", self.project_settings
+        )
         if color is not None:
             red, green, blue = color
             roots = lib.get_highest_in_hierarchy(nodes)
             for root in roots:
                 cmds.setAttr(f"{root}.useOutlinerColor", 1)
                 cmds.setAttr(f"{root}.outlinerColor", red, green, blue)
-        self[:] = nodes
 
         if self.create_cache_instance_on_load:
             # Automatically create in instance to allow publishing the loaded
@@ -79,12 +72,9 @@ class YetiRigLoader(plugin.ReferenceLoader):
 
         creator_identifier = "io.openpype.creators.maya.yeticache"
 
-        host = registered_host()
-        create_context = CreateContext(host)
-
         with lib.maintained_selection():
             cmds.select(yeti_nodes, noExpand=True)
-            create_context.create(
+            self.get_create_context().create(
                 creator_identifier=creator_identifier,
                 variant=variant,
                 pre_create_data={"use_selection": True}
