@@ -18,6 +18,7 @@ class CreateVRayScene(plugin.RenderlayerCreator):
     product_type = product_base_type
     label = "VRay Scene"
     icon = "cubes"
+    description = "V-Ray scene (.vrscene) export per render layer."
 
     render_settings = {}
     singleton_node_name = "vraysceneMain"

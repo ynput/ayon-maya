@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Create ``Render`` instance in Maya."""
+import inspect
 import typing
 from typing import Optional, Any
 
@@ -34,6 +35,21 @@ class CreateRender(plugin.RenderlayerCreator):
     product_type = product_base_type
     label = "Render"
     icon = "eye"
+    description = "Render the scene's render setup layers."
+    detailed_description = inspect.cleandoc("""
+        ### Render
+
+        Enables publishing of renders for this scene. Every renderable
+        Render Setup layer becomes its own render instance in the
+        publisher; you do not create one per layer.
+
+        Disable a layer's instance in the publisher, or make the layer
+        non-renderable, to skip it. A layer needs exactly one renderable
+        camera.
+
+        The renders are submitted to the farm by default. Use **Render
+        target** to render locally instead.
+    """)
 
     singleton_node_name = "renderingMain"
 

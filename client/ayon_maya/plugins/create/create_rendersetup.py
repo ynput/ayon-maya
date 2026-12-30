@@ -1,3 +1,5 @@
+import inspect
+
 from ayon_maya.api import plugin
 from ayon_core.pipeline import CreatorError
 
@@ -10,6 +12,15 @@ class CreateRenderSetup(plugin.MayaCreator):
     product_base_type = "rendersetup"
     product_type = product_base_type
     icon = "tablet"
+    description = "Render Setup layers and overrides as a JSON preset."
+    detailed_description = inspect.cleandoc("""
+        ### Render Setup Preset
+
+        Exports the scene's Render Setup layers, collections and overrides
+        to a JSON preset, so they can be loaded into another scene.
+
+        Only one Render Setup Preset instance is allowed per scene.
+    """)
 
     def get_pre_create_attr_defs(self):
         # Do not show the "use_selection" setting from parent class

@@ -15,7 +15,7 @@ class CreateMultiverseUsd(plugin.MayaCreator):
     product_base_type = "usd"
     product_type = product_base_type
     icon = "cubes"
-    description = "Create Multiverse USD Asset"
+    description = "USD asset exported using Multiverse."
 
     def get_publish_families(self):
         return ["usd", "mvUsd"]

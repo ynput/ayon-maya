@@ -1,4 +1,5 @@
 import inspect
+
 from ayon_maya.api import plugin
 
 
@@ -10,7 +11,7 @@ class CreateOxRig(plugin.MayaCreator):
     product_base_type = "oxrig"
     product_type = product_base_type
     icon = "usb"
-    description = "Ornatrix Rig"
+    description = "Ornatrix hair setup to re-apply on animated geometry."
 
     def get_detail_description(self):
         return inspect.cleandoc("""

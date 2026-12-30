@@ -12,8 +12,7 @@ class CreateLayout(plugin.MayaCreator):
     product_base_type = "layout"
     product_type = product_base_type
     icon = "cubes"
-
-    description = "Create a Layout - a grouped package of loaded content"
+    description = "Loaded assets and their placement, as a JSON package."
 
     def get_instance_attr_defs(self):
 

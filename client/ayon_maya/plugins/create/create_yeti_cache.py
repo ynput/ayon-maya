@@ -13,6 +13,7 @@ class CreateYetiCache(plugin.MayaCreator):
     product_base_type = "yeticache"
     product_type = product_base_type
     icon = "pagelines"
+    description = "Yeti fur cache (.fur) for rendering."
 
     def get_instance_attr_defs(self):
 

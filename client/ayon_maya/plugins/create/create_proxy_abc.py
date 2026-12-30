@@ -16,6 +16,7 @@ class CreateProxyAlembic(plugin.MayaCreator):
     product_type = "proxyAbc"
     product_base_type = "proxyAbc"
     icon = "gears"
+    description = "Alembic cache of bounding box proxy geometry."
     write_color_sets = False
     write_face_sets = False
 

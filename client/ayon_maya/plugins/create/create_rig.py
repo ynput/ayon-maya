@@ -1,3 +1,5 @@
+import inspect
+
 from maya import cmds
 
 from ayon_maya.api import plugin
@@ -11,6 +13,23 @@ class CreateRig(plugin.MayaCreator):
     product_base_type = "rig"
     product_type = product_base_type
     icon = "wheelchair"
+    description = "Animation rig with controls and output geometry."
+    detailed_description = inspect.cleandoc("""
+        ### Rig
+
+        Publishes a rig that animators can load and animate. The instance
+        comes with these sets:
+
+        - `controls_SET`: the controls animators may key.
+        - `out_SET`: the geometry to cache when animation is published.
+        - `skeletonAnim_SET`: optional, the joints to export as FBX
+          animation.
+        - `skeletonMesh_SET`: optional, the skinned meshes to export as an
+          FBX skeletal mesh.
+
+        Loading the rig creates an Animation instance for it automatically,
+        which caches the geometry in `out_SET`.
+    """)
 
     def create(self, product_name, instance_data, pre_create_data):
 

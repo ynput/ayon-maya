@@ -13,6 +13,7 @@ class CreateModel(plugin.MayaCreator):
     product_base_type = "model"
     product_type = product_base_type
     icon = "cube"
+    description = "Static polygon geometry."
     default_variants = ["Main", "Proxy", "_MD", "_HD", "_LD"]
 
     write_face_sets = True

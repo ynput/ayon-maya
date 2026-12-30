@@ -18,6 +18,7 @@ class CreateMatchmove(plugin.MayaCreator):
     product_base_type = "matchmove"
     product_type = product_base_type
     icon = "video-camera"
+    description = "Tracked cameras and geometry from a matchmove."
 
     def get_instance_attr_defs(self):
 

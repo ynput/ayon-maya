@@ -10,3 +10,4 @@ class CreateMayaScene(plugin.MayaCreator):
     product_base_type = "mayaScene"
     product_type = product_base_type
     icon = "file-archive-o"
+    description = "Selected content exported as a Maya scene."

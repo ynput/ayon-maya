@@ -13,6 +13,7 @@ class CreateVrayProxy(plugin.MayaCreator):
     product_base_type = "vrayproxy"
     product_type = product_base_type
     icon = "gears"
+    description = "V-Ray proxy as .vrmesh and/or Alembic."
 
     vrmesh = True
     alembic = True

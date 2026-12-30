@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Creator for Unreal Skeletal Meshes."""
+import inspect
+
 from ayon_maya.api import plugin, lib
 from ayon_core.lib import (
     BoolDef,
@@ -17,6 +19,15 @@ class CreateUnrealSkeletalMesh(plugin.MayaCreator):
     product_base_type = "skeletalMesh"
     product_type = product_base_type
     icon = "thumbs-up"
+    description = "Skinned mesh with joints for Unreal Engine."
+    detailed_description = inspect.cleandoc("""
+        ### Unreal - Skeletal Mesh
+
+        Publishes skinned geometry with its joints for Unreal Engine.
+
+        On creation the selected nodes are sorted into `joints_SET` and
+        `geometry_SET`, based on the joint hints in the project settings.
+    """)
 
     # Defined in settings
     joint_hints = set()

@@ -13,6 +13,7 @@ class CreateMultiverseLook(plugin.MayaCreator):
     product_base_type = "mvLook"
     product_type = product_base_type
     icon = "cubes"
+    description = "Look for Multiverse USD compounds."
 
     def get_instance_attr_defs(self):
 
