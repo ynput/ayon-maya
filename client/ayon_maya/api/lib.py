@@ -1499,184 +1499,152 @@ def get_id_required_nodes(referenced_nodes=False,
 
     Args:
         referenced_nodes (bool): set True to include referenced nodes
-        nodes (list, Optional): nodes to consider
+        nodes (list, Optional): nodes to consider, preferably long names
+            because those are the fastest to look up. When not provided all
+            nodes in the scene are considered.
         existing_ids (bool): set True to include nodes with `cbId` attribute
 
     Returns:
         nodes (set): list of filtered nodes
     """
-
-    if nodes is not None and not nodes:
-        # User supplied an empty `nodes` list to check so all we can
-        # do is return the empty result
-        return set()
-
-    def _node_type_exists(node_type):
-        try:
-            cmds.nodeType(node_type, isTypeName=True)
-            return True
-        except RuntimeError:
-            return False
-
-    def iterate(maya_iterator):
-        while not maya_iterator.isDone():
-            yield maya_iterator.thisNode()
-            maya_iterator.next()
-
-    # `readOnly` flag is obsolete as of Maya 2016 therefore we explicitly
-    # remove default nodes and reference nodes
-    default_camera_shapes = {
-        "frontShape", "sideShape", "topShape", "perspShape"
-    }
-
-    # The filtered types do not include transforms because we only want the
-    # parent transforms that have a child shape that we filtered to, so we
-    # include the parents here
-    types = ["mesh", "nurbsCurve", "nurbsSurface", "file", "objectSet"]
-
-    # Check if plugin nodes are available for Maya by checking if the plugin
-    # is loaded
-    if cmds.pluginInfo("pgYetiMaya", query=True, loaded=True):
-        types.append("pgYetiMaya")
-
-    iterator_type = OpenMaya.MIteratorType()
-    # This tries to be closest matching API equivalents of `types` variable
-    iterator_type.filterList = [
+    id_types = (
         OpenMaya.MFn.kMesh,  # mesh
         OpenMaya.MFn.kNurbsSurface,  # nurbsSurface
         OpenMaya.MFn.kNurbsCurve,  # nurbsCurve
         OpenMaya.MFn.kFileTexture,  # file
         OpenMaya.MFn.kSet,  # objectSet
-        OpenMaya.MFn.kPluginShape  # pgYetiMaya
-    ]
-    it = OpenMaya.MItDependencyNodes(iterator_type)
+        OpenMaya.MFn.kPluginShape  # any plugin shape, e.g. pgYetiMaya
+    )
 
-    fn_dep = OpenMaya.MFnDependencyNode()
-    fn_dag = OpenMaya.MFnDagNode()
-    result = set()
+    def is_id_type(obj):
+        return any(map(obj.hasFn, id_types))
 
-    def _should_include_parents(obj):
-        """Whether to include parents of obj in output"""
-        if not obj.hasFn(OpenMaya.MFn.kShape):
+    def has_id(fn_dep):
+        if not fn_dep.hasAttribute("cbId"):
             return False
 
-        fn_dag.setObject(obj)
+        try:
+            return bool(fn_dep.findPlug("cbId", False).asString())
+        except RuntimeError:
+            # Likely not a string attribute which we will consider as
+            # not having a `cbId` attribute - however we do log a warning
+            obj = fn_dep.object()
+            if obj.hasFn(OpenMaya.MFn.kDagNode):
+                name = OpenMaya.MFnDagNode(obj).fullPathName()
+            else:
+                name = fn_dep.name()
+
+            type_name = cmds.getAttr(f"{name}.cbId", type=True)
+            if type_name == "string":
+                # Type is correct so the issue must be something else,
+                # so we re-raise the exception
+                raise
+            log.warning(
+                f"\"{name}.cbId\" is not a string attribute. "
+                f"Attribute type: '{type_name}'."
+            )
+            return False
+
+    def requires_id(obj):
+        fn_dep = OpenMaya.MFnDependencyNode(obj)
+        if fn_dep.isDefaultNode or fn_dep.isLocked:
+            return False
+
+        if not referenced_nodes and fn_dep.isFromReferencedFile:
+            return False
+
+        if not existing_ids and has_id(fn_dep):
+            return False
+
+        if not obj.hasFn(OpenMaya.MFn.kDagNode):
+            # Turtle bake layers are object sets that do not need an id
+            return is_id_type(obj) and fn_dep.typeName != "ilrBakeLayer"
+
+        fn_dag = OpenMaya.MFnDagNode(obj)
         if fn_dag.isIntermediateObject:
             return False
 
-        # Skip default cameras
-        if (
-            obj.hasFn(OpenMaya.MFn.kCamera) and
-            fn_dag.name() in default_camera_shapes
-        ):
+        if is_id_type(obj):
+            return True
+
+        if not obj.hasFn(OpenMaya.MFn.kTransform):
             return False
 
-        return True
+        # Include the parent of any non-intermediate shape, even if the shape
+        # itself is excluded (e.g. when locked). Maya does not count
+        # intermediate shapes here.
+        dag = fn_dag.getPath()
+        return any(
+            is_id_type(OpenMaya.MDagPath(dag).extendToShape(index).node())
+            for index in range(dag.numberOfShapesDirectlyBelow())
+        )
 
-    def _add_to_result_if_valid(obj):
-        """Add to `result` if the object should be included"""
-        fn_dep.setObject(obj)
-        if not existing_ids and fn_dep.hasAttribute("cbId"):
-            # If not including existing ids, skip nodes with `cbId` attribute
-            plug = fn_dep.findPlug("cbId", True)
-            try:
-                value = plug.asString()
-                if value:
-                    return
-            except RuntimeError:
-                # Likely not a string attribute which we will consider as
-                # not having a `cbId` attribute - however we do log a warning
-                if obj.hasFn(OpenMaya.MFn.kDagNode):
-                    fn_dag.setObject(obj)
-                    name = fn_dag.fullPathName()
-                else:
-                    name = fn_dep.name()
-
-                type_name = cmds.getAttr(f"{name}.cbId", type=True)
-                if type_name == "string":
-                    # Type is correct so the issue must be something else,
-                    # so we re-raise the exception
-                    raise
-                # If the attribute is not a string, we log a warning
-                log.warning(
-                    f"\"{name}.cbId\" is not a string attribute. "
-                    f"Attribute type: '{type_name}'."
-                )
-
-        if not referenced_nodes and fn_dep.isFromReferencedFile:
-            return
-
-        if fn_dep.isDefaultNode:
-            return
-
-        if fn_dep.isLocked:
-            return
-
-        # Skip default cameras
-        if (
-            obj.hasFn(OpenMaya.MFn.kCamera) and
-            fn_dep.name() in default_camera_shapes
-        ):
-            return
-
-        if obj.hasFn(OpenMaya.MFn.kDagNode):
-            # DAG nodes
-            fn_dag.setObject(obj)
-
-            # Skip intermediate objects
-            if fn_dag.isIntermediateObject:
-                return
-
-            # DAG nodes can be instanced and thus may have multiple paths.
-            # We need to identify each path
-            paths = OpenMaya.MDagPath.getAllPathsTo(obj)
-            for dag in paths:
-                path = dag.fullPathName()
-                result.add(path)
-        else:
-            # Dependency node
-            path = fn_dep.name()
-            result.add(path)
-
-    for obj in iterate(it):
-        # For any non-intermediate shape node always include the parent
-        # even if we exclude the shape itself (e.g. when locked, default)
-        if _should_include_parents(obj):
-            fn_dag.setObject(obj)
-            parents = [
-                fn_dag.parent(index) for index in range(fn_dag.parentCount())
-            ]
-            for parent_obj in parents:
-                _add_to_result_if_valid(parent_obj)
-
-        _add_to_result_if_valid(obj)
-
-    if not result:
+    result = set()
+    if nodes is None:
+        iterator_type = OpenMaya.MIteratorType()
+        iterator_type.filterList = [OpenMaya.MFn.kTransform, *id_types]
+        it = OpenMaya.MItDependencyNodes(iterator_type)
+        while not it.isDone():
+            obj = it.thisNode()
+            it.next()
+            if not requires_id(obj):
+                continue
+            if obj.hasFn(OpenMaya.MFn.kDagNode):
+                # DAG nodes can be instanced and thus may have multiple paths
+                for dag in OpenMaya.MDagPath.getAllPathsTo(obj):
+                    result.add(dag.fullPathName())
+            else:
+                result.add(OpenMaya.MFnDependencyNode(obj).name())
         return result
 
-    # Exclude some additional types
-    exclude_types = []
-    if _node_type_exists("ilrBakeLayer"):
-        # Remove Turtle from the result if Turtle is loaded
-        exclude_types.append("ilrBakeLayer")
+    # Finding a node by its name is slow, so find the children of a node by
+    # walking down the hierarchy. Shorter names go first so that parents are
+    # visited before their children.
+    sel = OpenMaya.MSelectionList()
+    remaining = set(nodes)
+    for node in sorted(remaining, key=len):
+        if node not in remaining or "." in node:
+            # Already visited, or a component or attribute
+            continue
 
-    if exclude_types:
-        exclude_nodes = set(cmds.ls(nodes, long=True, type=exclude_types))
-        if exclude_nodes:
-            result -= exclude_nodes
+        # Clear for each node because adding nodes to a selection list gets
+        # slower the more nodes it contains
+        sel.clear()
+        try:
+            sel.add(node)
+        except RuntimeError:
+            # The node does not exist or its name is not unique
+            for name in cmds.ls(node, long=True):
+                sel.add(name)
 
-    # Filter to explicit input nodes if provided
-    if nodes is not None:
-        # The amount of input nodes to filter to can be large and querying
-        # many nodes can be slow in Maya. As such we want to try and reduce
-        # it as much as possible, so we include the type filter to try and
-        # reduce the result of `maya.cmds.ls` here.
-        nodes = set(cmds.ls(nodes, long=True, type=types + ["dagNode"]))
-        if nodes:
-            result &= nodes
-        else:
-            return set()
+        for index in range(sel.length()):
+            obj = sel.getDependNode(index)
+            if obj.hasFn(OpenMaya.MFn.kDagNode):
+                name = sel.getDagPath(index).fullPathName()
+            else:
+                name = OpenMaya.MFnDependencyNode(obj).name()
 
+            stack = [(name, obj)]
+            while stack:
+                name, obj = stack.pop()
+                remaining.discard(name)
+                if requires_id(obj):
+                    result.add(name)
+
+                if not obj.hasFn(OpenMaya.MFn.kTransform):
+                    continue
+
+                fn_dag = OpenMaya.MFnDagNode(obj)
+                child_count = fn_dag.childCount()
+                if child_count > len(remaining):
+                    # Finding the remaining nodes by name is faster
+                    continue
+
+                for child in map(fn_dag.child, range(child_count)):
+                    child_name = OpenMaya.MFnDependencyNode(child).name()
+                    child_path = f"{name}|{child_name}"
+                    if child_path in remaining:
+                        stack.append((child_path, child))
     return result
 
 
@@ -1706,6 +1674,15 @@ def get_id(node):
     except RuntimeError:
         log.warning("Failed to retrieve cbId on %s", node)
         return
+
+
+def is_valid_uuid(value) -> bool:
+    """Return whether value is a valid UUID"""
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
 
 
 def generate_ids(nodes, folder_id=None):
