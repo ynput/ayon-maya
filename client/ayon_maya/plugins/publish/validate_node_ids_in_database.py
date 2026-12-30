@@ -10,18 +10,6 @@ from ayon_maya.api import lib
 from ayon_maya.api import plugin
 
 
-class RegenerateInvalidFolderIdsAction(
-    ayon_maya.api.action.GenerateUUIDsOnInvalidAction
-):
-    """Regenerate UUIDs and remove the nodes from the cached invalid nodes."""
-
-    def _update_id_attribute(self, instance, nodes):
-        super()._update_id_attribute(instance, nodes)
-        ValidateNodeIdsInDatabase.get_invalid_nodes(
-            instance.context
-        ).difference_update(nodes)
-
-
 class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
                                 plugin.MayaInstancePlugin):
     """Validate if the CB Id is related to an folder in the database
@@ -39,7 +27,7 @@ class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
     families = ["*"]
 
     actions = [ayon_maya.api.action.SelectInvalidAction,
-               RegenerateInvalidFolderIdsAction]
+               ayon_maya.api.action.GenerateUUIDsOnInvalidAction]
 
     def process(self, instance):
         invalid = self.get_invalid(instance)
@@ -50,55 +38,54 @@ class ValidateNodeIdsInDatabase(plugin.CbIdValidatorMixin,
 
     @classmethod
     def get_invalid(cls, instance):
-        invalid = list(
-            cls.get_invalid_nodes(instance.context).intersection(instance)
-        )
-        for node in invalid:
-            cls.log.error("`%s` has unassociated folder id" % node)
-        return invalid
-
-    @classmethod
-    def get_invalid_nodes(cls, context):
-        """Return the invalid nodes of all instances.
-
-        Finding the id required nodes iterates the whole scene and checking
-        the folder ids queries the server, so the result is cached to do both
-        once per publish instead of per instance.
-
-        Arguments:
-            context (pyblish.api.Context): The publish context.
-
-        Returns:
-            set[str]: Nodes with a folder id that does not exist in the
-                current project.
-
-        """
-        key = "__cache_nodes_with_invalid_folder_id"
-        if key in context.data:
-            return context.data[key]
-
-        id_required_nodes = lib.get_id_required_nodes(referenced_nodes=False)
-        nodes_by_folder_id = defaultdict(set)
-        for node in id_required_nodes.intersection(
-            node for instance in context for node in instance
-        ):
+        id_required_nodes = lib.get_id_required_nodes(referenced_nodes=False,
+                                                      nodes=instance[:])
+        nodes_by_folder_id = defaultdict(list)
+        for node in id_required_nodes:
             cb_id = lib.get_id(node)
             # Ignore nodes without id, those are validated elsewhere
             if cb_id:
-                nodes_by_folder_id[cb_id.split(":", 1)[0]].add(node)
+                nodes_by_folder_id[cb_id.split(":", 1)[0]].append(node)
+
+        folder_ids_exist = cls.get_folder_ids_exist(
+            instance.context, set(nodes_by_folder_id)
+        )
+        invalid = []
+        for folder_id, nodes in nodes_by_folder_id.items():
+            if folder_ids_exist[folder_id]:
+                continue
+            for node in nodes:
+                cls.log.error("`%s` has unassociated folder id" % node)
+                invalid.append(node)
+
+        return invalid
+
+    @classmethod
+    def get_folder_ids_exist(cls, context, folder_ids):
+        """Return whether the folder ids exist in the current project.
+
+        The result is cached in the context, so that only the folder ids not
+        used by a previous instance are queried.
+
+        Arguments:
+            context (pyblish.api.Context): The publish context.
+            folder_ids (set[str]): Folder ids to check.
+
+        Returns:
+            dict[str, bool]: Whether the folder exists by folder id. This may
+                include more than the given folder ids.
+
+        """
+        exists = context.data.setdefault("__cache_folder_ids_exist", {})
+        new_folder_ids = folder_ids.difference(exists)
+        exists.update(dict.fromkeys(new_folder_ids, False))
 
         # The query fails on ids that are not a valid UUID, like legacy
         # OpenPype ids. Those never exist in the project.
-        folder_ids = {
-            folder_id for folder_id in nodes_by_folder_id
-            if lib.is_valid_uuid(folder_id)
-        }
         for folder_entity in ayon_api.get_folders(
             context.data["projectName"],
-            folder_ids=folder_ids,
+            folder_ids=set(filter(lib.is_valid_uuid, new_folder_ids)),
             fields={"id"}
         ):
-            nodes_by_folder_id.pop(folder_entity["id"], None)
-
-        context.data[key] = set().union(*nodes_by_folder_id.values())
-        return context.data[key]
+            exists[folder_entity["id"]] = True
+        return exists
